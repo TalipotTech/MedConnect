@@ -1,0 +1,7 @@
+Next Steps (Optional Future Enhancements):
+for OCR Improvement Service
+Response Caching - Implement SHA-256 hashing to avoid duplicate processing-done
+Confidence Scoring - Add per-field confidence scores-done
+Batch Processing - Multiple images in one request-done  
+Multi-Model Strategy - Flash for clear docs, Pro for complex handwriting-done
+Export Formats - PDF, HL7 FHIR, EHR formats-done

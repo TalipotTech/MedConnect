@@ -1,0 +1,94 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>MedConnect.API</RootNamespace>
+    <DockerDefaultTargetOS>Linux</DockerDefaultTargetOS>
+  </PropertyGroup>
+
+  <!-- ========================================================================
+       CORE WEB DEPENDENCIES
+       ======================================================================== -->
+  <ItemGroup>
+    <PackageReference Include="EFCore.NamingConventions" Version="8.0.3" />
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="8.0.11" />
+    <PackageReference Include="Swashbuckle.AspNetCore" Version="6.8.1" />
+  </ItemGroup>
+
+  <!-- ========================================================================
+       DATABASE - PostgreSQL with PostGIS (Entity Framework Core)
+       ======================================================================== -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore" Version="8.0.11" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="8.0.11">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="8.0.10" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL.NetTopologySuite" Version="8.0.10" />
+  </ItemGroup>
+
+  <!-- ========================================================================
+       DATABASE - MongoDB
+       ======================================================================== -->
+  <ItemGroup>
+    <PackageReference Include="MongoDB.Driver" Version="2.28.0" />
+  </ItemGroup>
+
+  <!-- ========================================================================
+       GOOGLE CLOUD PLATFORM
+       ======================================================================== -->
+  <ItemGroup>
+    <!-- Vertex AI for Gemini -->
+    <PackageReference Include="Google.Cloud.AIPlatform.V1" Version="3.10.0" />
+    <PackageReference Include="Google.Apis.Auth" Version="1.72.0" />
+    
+    <!-- Cloud Storage -->
+    <PackageReference Include="Google.Cloud.Storage.V1" Version="4.10.0" />
+    
+    <!-- Secret Manager (for production) -->
+    <PackageReference Include="Google.Cloud.SecretManager.V1" Version="2.7.0" />
+  </ItemGroup>
+
+  <!-- ========================================================================
+       AUTHENTICATION & SECURITY
+       ======================================================================== -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="8.0.11" />
+    <PackageReference Include="BCrypt.Net-Next" Version="4.0.3" />
+  </ItemGroup>
+
+  <!-- ========================================================================
+       VALIDATION
+       ======================================================================== -->
+  <ItemGroup>
+    <PackageReference Include="FluentValidation.AspNetCore" Version="11.3.0" />
+  </ItemGroup>
+
+  <!-- ========================================================================
+       LOGGING & MONITORING (HIPAA Audit Trail)
+       ======================================================================== -->
+  <ItemGroup>
+    <PackageReference Include="Serilog.AspNetCore" Version="8.0.2" />
+    <PackageReference Include="Serilog.Sinks.Console" Version="6.0.0" />
+    <PackageReference Include="Serilog.Sinks.File" Version="6.0.0" />
+    <PackageReference Include="Serilog.Settings.Configuration" Version="8.0.2" />
+  </ItemGroup>
+
+  <!-- ========================================================================
+       REAL-TIME COMMUNICATION
+       ======================================================================== -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.SignalR" Version="1.1.0" />
+  </ItemGroup>
+
+  <!-- ========================================================================
+       UTILITIES
+       ======================================================================== -->
+  <ItemGroup>
+    <PackageReference Include="System.Linq.Async" Version="6.0.1" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,83 @@
+%%{init: {'theme': 'base', 'themeVariables': { 'primaryColor': '#1a73e8', 'secondaryColor': '#34a853', 'tertiaryColor': '#f8f9fa'}}}%%
+flowchart TB
+    subgraph Client["📱 Flutter Mobile App"]
+        direction TB
+        DOC["👨‍⚕️ Doctor Module"]
+        PHARM["💊 Pharmacy Module"]
+        LAB["🧪 Lab Module"]
+        AGENT["🚴 Delivery Agent"]
+    end
+
+    subgraph API["⚡ FastAPI Backend"]
+        direction TB
+        GW["🔐 API Gateway<br/>JWT Auth + Rate Limit"]
+        
+        subgraph Services["Microservices"]
+            AUTH["Auth Service"]
+            PAT["Patient Service"]
+            CONS["Consultation Service"]
+            RX["Prescription Service"]
+            DELV["Delivery Service"]
+        end
+        
+        WS["📡 WebSocket<br/>Real-time Events"]
+    end
+
+    subgraph AI["🤖 AI Layer"]
+        GEMINI["Gemini 1.5 Pro<br/>(Vertex AI)"]
+        PROC["Image Preprocessor<br/>OpenCV/Pillow"]
+    end
+
+    subgraph Data["💾 Data Layer"]
+        direction TB
+        
+        subgraph Relational["PostgreSQL + PostGIS"]
+            USERS["👤 Users/Auth"]
+            RELS["🔗 Relationships"]
+            GEO["📍 Geolocation"]
+        end
+        
+        subgraph Document["MongoDB"]
+            CONSULT_DOC["📋 Consultations<br/>(Variable Schema)"]
+            RX_DOC["💊 Prescriptions<br/>(Variable Schema)"]
+            LAB_DOC["🧪 Lab Results<br/>(Variable Schema)"]
+        end
+        
+        subgraph Storage["Cloud Storage"]
+            S3["AWS S3 /<br/>Google GCS"]
+        end
+        
+        REDIS["⚡ Redis<br/>Cache + Sessions"]
+    end
+
+    %% Connections
+    Client --> GW
+    GW --> Services
+    GW --> WS
+    
+    Services --> GEMINI
+    GEMINI --> PROC
+    PROC --> S3
+    
+    Services --> Relational
+    Services --> Document
+    Services --> REDIS
+    
+    WS --> Client
+
+    %% Styling
+    classDef flutter fill:#02569B,color:#fff,stroke:#02569B
+    classDef fastapi fill:#009688,color:#fff,stroke:#009688
+    classDef gemini fill:#4285F4,color:#fff,stroke:#4285F4
+    classDef postgres fill:#336791,color:#fff,stroke:#336791
+    classDef mongo fill:#4DB33D,color:#fff,stroke:#4DB33D
+    classDef redis fill:#DC382D,color:#fff,stroke:#DC382D
+    classDef storage fill:#FF9900,color:#fff,stroke:#FF9900
+
+    class DOC,PHARM,LAB,AGENT flutter
+    class GW,AUTH,PAT,CONS,RX,DELV,WS fastapi
+    class GEMINI,PROC gemini
+    class USERS,RELS,GEO postgres
+    class CONSULT_DOC,RX_DOC,LAB_DOC mongo
+    class REDIS redis
+    class S3 storage

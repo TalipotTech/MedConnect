@@ -1,0 +1,258 @@
+using MedConnect.API.Data;
+using MedConnect.API.Services;
+using Microsoft.EntityFrameworkCore;
+using MongoDB.Driver;
+using Google.Cloud.AIPlatform.V1;
+using Google.Cloud.Storage.V1;
+using Serilog;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.IdentityModel.Tokens;
+using System.Text;
+
+var builder = WebApplication.CreateBuilder(args);
+
+// ============================================================================
+// LOGGING (HIPAA Audit Trail with Serilog)
+// ============================================================================
+Log.Logger = new LoggerConfiguration()
+    .ReadFrom.Configuration(builder.Configuration)
+    .Enrich.FromLogContext()
+    .CreateLogger();
+
+builder.Host.UseSerilog();
+
+// ============================================================================
+// DATABASE CONFIGURATION
+// ============================================================================
+
+// PostgreSQL with PostGIS (Entity Framework Core)
+builder.Services.AddDbContext<MedConnectDbContext>(options =>
+{
+    var connectionString = builder.Configuration.GetConnectionString("PostgreSQL");
+    options.UseNpgsql(connectionString, o => o.UseNetTopologySuite());
+});
+
+// MongoDB
+builder.Services.AddSingleton<IMongoClient>(sp =>
+{
+    var connectionString = builder.Configuration.GetConnectionString("MongoDB");
+    return new MongoClient(connectionString);
+});
+
+builder.Services.AddScoped<IMongoDatabase>(sp =>
+{
+    var client = sp.GetRequiredService<IMongoClient>();
+    return client.GetDatabase("medconnect");
+});
+
+// ============================================================================
+// GOOGLE CLOUD PLATFORM SERVICES
+// ============================================================================
+
+// TODO: Vertex AI Prediction Client configuration
+
+// Cloud Storage Client
+builder.Services.AddSingleton<StorageClient>(sp =>
+{
+    try
+    {
+        var useAdc = builder.Configuration.GetValue<bool>("GCP:UseApplicationDefaultCredentials", true);
+        
+        if (useAdc)
+        {
+            Log.Information("Using Application Default Credentials for Cloud Storage");
+            return StorageClient.Create();
+        }
+        else
+        {
+            throw new NotImplementedException("Service account key authentication not yet implemented");
+        }
+    }
+    catch (Exception ex)
+    {
+        Log.Warning(ex, "Failed to initialize Cloud Storage client, continuing without it");
+        return null!; // API will work for non-storage operations
+    }
+});
+
+// ============================================================================
+// HTTP CLIENT
+// ============================================================================
+builder.Services.AddHttpClient();
+
+// ============================================================================
+// APPLICATION SERVICES
+// ============================================================================
+builder.Services.AddMemoryCache(); // For OCR caching
+builder.Services.AddScoped<IOcrCacheService, OcrCacheService>();
+builder.Services.AddScoped<IGeminiOcrService, GeminiOcrService>();
+builder.Services.AddScoped<ICloudStorageService, CloudStorageService>();
+builder.Services.AddScoped<IModelSelectionService, ModelSelectionService>();
+builder.Services.AddScoped<IExportService, ExportService>();
+builder.Services.AddScoped<DatabaseSeeder>();
+
+// ============================================================================
+// AUTHENTICATION & AUTHORIZATION
+// ============================================================================
+var jwtSettings = builder.Configuration.GetSection("Jwt");
+var secretKey = jwtSettings["SecretKey"] ?? throw new Exception("JWT SecretKey not configured");
+
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidateAudience = true,
+            ValidateLifetime = true,
+            ValidateIssuerSigningKey = true,
+            ValidIssuer = jwtSettings["Issuer"],
+            ValidAudience = jwtSettings["Audience"],
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secretKey))
+        };
+    });
+
+builder.Services.AddAuthorization();
+
+// ============================================================================
+// API CONFIGURATION
+// ============================================================================
+builder.Services.AddControllers();
+builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddSwaggerGen(options =>
+{
+    options.SwaggerDoc("v1", new()
+    {
+        Title = "MedConnect API",
+        Version = "v1",
+        Description = "Medical record management system with AI-powered OCR"
+    });
+    
+    // Add JWT authentication to Swagger
+    options.AddSecurityDefinition("Bearer", new()
+    {
+        Name = "Authorization",
+        Type = Microsoft.OpenApi.Models.SecuritySchemeType.Http,
+        Scheme = "bearer",
+        BearerFormat = "JWT",
+        In = Microsoft.OpenApi.Models.ParameterLocation.Header,
+        Description = "JWT Authorization header using the Bearer scheme"
+    });
+    
+    options.AddSecurityRequirement(new()
+    {
+        {
+            new()
+            {
+                Reference = new()
+                {
+                    Type = Microsoft.OpenApi.Models.ReferenceType.SecurityScheme,
+                    Id = "Bearer"
+                }
+            },
+            Array.Empty<string>()
+        }
+    });
+});
+
+// CORS - Allow Flutter web app and other localhost origins in development
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy("MobileApp", policy =>
+    {
+        if (builder.Environment.IsDevelopment())
+        {
+            // In development, allow any localhost origin (Flutter web runs on random ports)
+            policy.SetIsOriginAllowed(origin => 
+                {
+                    if (string.IsNullOrWhiteSpace(origin)) return false;
+                    var uri = new Uri(origin);
+                    return uri.Host == "localhost" || uri.Host == "127.0.0.1";
+                })
+                .AllowAnyMethod()
+                .AllowAnyHeader()
+                .AllowCredentials();
+        }
+        else
+        {
+            // In production, use configured origins
+            var corsOrigins = builder.Configuration.GetSection("CORS:AllowedOrigins").Get<string[]>() 
+                              ?? Array.Empty<string>();
+            policy.WithOrigins(corsOrigins)
+                  .AllowAnyMethod()
+                  .AllowAnyHeader()
+                  .AllowCredentials();
+        }
+    });
+});
+
+// Health Checks
+builder.Services.AddHealthChecks();
+
+var app = builder.Build();
+
+// ============================================================================
+// MIDDLEWARE PIPELINE
+// ============================================================================
+
+if (app.Environment.IsDevelopment())
+{
+    app.UseSwagger();
+    app.UseSwaggerUI(options =>
+    {
+        options.SwaggerEndpoint("/swagger/v1/swagger.json", "MedConnect API v1");
+    });
+}
+
+app.UseSerilogRequestLogging();
+
+app.UseHttpsRedirection();
+
+app.UseCors("MobileApp");
+
+app.UseAuthentication();
+app.UseAuthorization();
+
+app.MapControllers();
+
+// Health check endpoint
+app.MapHealthChecks("/health");
+
+// System info endpoint
+app.MapGet("/api/system/info", () => Results.Ok(new
+{
+    Status = "Running",
+    Timestamp = DateTime.UtcNow,
+    Environment = app.Environment.EnvironmentName,
+    Version = "2.0.0-dotnet"
+})).WithTags("System");
+
+// ============================================================================
+// DATABASE MIGRATION (Development only)
+// ============================================================================
+if (app.Environment.IsDevelopment())
+{
+    using var scope = app.Services.CreateScope();
+    var dbContext = scope.ServiceProvider.GetRequiredService<MedConnectDbContext>();
+    
+    try
+    {
+        Log.Information("Checking database connection...");
+        await dbContext.Database.CanConnectAsync();
+        Log.Information("✅ Database connection successful");
+        
+        // Seed database with test data
+        var seeder = scope.ServiceProvider.GetRequiredService<DatabaseSeeder>();
+        await seeder.SeedAsync();
+    }
+    catch (Exception ex)
+    {
+        Log.Warning(ex, "⚠️ Database setup failed: {Message}", ex.Message);
+    }
+}
+
+Log.Information("Starting MedConnect API on {Environment}", app.Environment.EnvironmentName);
+Log.Information("GCP Project: {ProjectId}", builder.Configuration["GCP:ProjectId"]);
+Log.Information("GCP Location: {Location}", builder.Configuration["GCP:Location"]);
+
+app.Run();

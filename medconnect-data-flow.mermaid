@@ -1,0 +1,53 @@
+%%{init: {'theme': 'base', 'themeVariables': { 'primaryColor': '#1a73e8'}}}%%
+flowchart LR
+    subgraph Input["📷 Input"]
+        IMG["Handwritten<br/>Notes Image"]
+    end
+
+    subgraph Processing["⚙️ Processing Pipeline"]
+        direction TB
+        UPLOAD["1️⃣ Upload to<br/>Cloud Storage"]
+        PG_REF["2️⃣ Create Reference<br/>in PostgreSQL"]
+        GEMINI["3️⃣ Gemini 1.5 Pro<br/>OCR Processing"]
+        MONGO["4️⃣ Store Extracted<br/>Data in MongoDB"]
+    end
+
+    subgraph Storage["💾 Hybrid Storage"]
+        direction TB
+        
+        subgraph GCS["☁️ Cloud Storage"]
+            RAW["Raw Images<br/>consultation_123.jpg"]
+        end
+        
+        subgraph PG["🐘 PostgreSQL"]
+            CONS_TBL["consultations<br/>─────────────<br/>id: UUID<br/>patient_id: FK<br/>doctor_id: FK<br/>image_url: VARCHAR<br/>mongo_doc_id: VARCHAR<br/>created_at: TIMESTAMP"]
+        end
+        
+        subgraph MDB["🍃 MongoDB"]
+            CONS_DOC["consultation_records<br/>─────────────<br/>consultation_id: ref<br/>raw_ocr_text: string<br/>confidence: float<br/>extracted_data: {<br/>  symptoms: [...],<br/>  diagnosis: {...},<br/>  vitals: {...}<br/>}"]
+        end
+    end
+
+    subgraph Query["🔍 Query Patterns"]
+        Q1["Find patient's<br/>consultations"]
+        Q2["Search by<br/>diagnosis"]
+        Q3["Get full<br/>OCR data"]
+    end
+
+    IMG --> UPLOAD
+    UPLOAD --> RAW
+    UPLOAD --> PG_REF
+    PG_REF --> CONS_TBL
+    RAW --> GEMINI
+    GEMINI --> MONGO
+    MONGO --> CONS_DOC
+    CONS_TBL -.->|"mongo_doc_id"| CONS_DOC
+
+    Q1 -->|"SQL JOIN"| PG
+    Q2 -->|"Text Search"| MDB
+    Q3 -->|"1. Get ref from PG<br/>2. Fetch from MongoDB"| Storage
+
+    style PG fill:#336791,color:#fff
+    style MDB fill:#4DB33D,color:#fff
+    style GCS fill:#4285F4,color:#fff
+    style GEMINI fill:#EA4335,color:#fff
