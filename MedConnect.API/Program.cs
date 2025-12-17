@@ -32,11 +32,35 @@ builder.Services.AddDbContext<MedConnectDbContext>(options =>
     options.UseNpgsql(connectionString, o => o.UseNetTopologySuite());
 });
 
-// MongoDB
+// MongoDB with TLS configuration
 builder.Services.AddSingleton<IMongoClient>(sp =>
 {
     var connectionString = builder.Configuration.GetConnectionString("MongoDB");
-    return new MongoClient(connectionString);
+    var settings = MongoClientSettings.FromConnectionString(connectionString);
+    
+    // Configure TLS/SSL settings for MongoDB Atlas
+    settings.SslSettings = new SslSettings
+    {
+        EnabledSslProtocols = System.Security.Authentication.SslProtocols.Tls12 | System.Security.Authentication.SslProtocols.Tls13,
+        CheckCertificateRevocation = false
+    };
+    
+    // Increase timeouts significantly for reliability with cloud MongoDB
+    settings.ConnectTimeout = TimeSpan.FromSeconds(60);
+    settings.ServerSelectionTimeout = TimeSpan.FromMinutes(2);
+    settings.SocketTimeout = TimeSpan.FromMinutes(5);
+    settings.MaxConnectionIdleTime = TimeSpan.FromMinutes(10);
+    settings.MaxConnectionLifeTime = TimeSpan.FromMinutes(30);
+    
+    // Enable retryable writes for better reliability
+    settings.RetryWrites = true;
+    
+    // Connection pool settings
+    settings.MaxConnectionPoolSize = 100;
+    settings.MinConnectionPoolSize = 10;
+    
+    Log.Information("Initializing MongoDB client with TLS configuration and extended timeouts");
+    return new MongoClient(settings);
 });
 
 builder.Services.AddScoped<IMongoDatabase>(sp =>
@@ -89,6 +113,7 @@ builder.Services.AddScoped<IGeminiOcrService, GeminiOcrService>();
 builder.Services.AddScoped<ICloudStorageService, CloudStorageService>();
 builder.Services.AddScoped<IModelSelectionService, ModelSelectionService>();
 builder.Services.AddScoped<IExportService, ExportService>();
+builder.Services.AddScoped<IConsultationService, ConsultationService>();
 builder.Services.AddScoped<DatabaseSeeder>();
 
 // ============================================================================

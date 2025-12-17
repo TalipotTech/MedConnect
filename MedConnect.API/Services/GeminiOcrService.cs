@@ -141,11 +141,21 @@ public class MedicineDto
     public string? Instructions { get; set; }
 }
 
+public class OcrProcessingResult
+{
+    public bool Success { get; set; }
+    public string? ErrorMessage { get; set; }
+    public string? RawText { get; set; }
+    public string? ModelUsed { get; set; }
+    public ConsultationExtractedData? ExtractedData { get; set; }
+}
+
 public interface IGeminiOcrService
 {
     Task<ConsultationExtractedData> ExtractConsultationDataAsync(byte[] imageBytes, string contentType, string? model = null);
     Task<LabResultExtractedData> ExtractLabResultDataAsync(byte[] imageBytes, string contentType, string? model = null);
     Task<PrescriptionExtractedData> ExtractPrescriptionDataAsync(byte[] imageBytes, string contentType, string? model = null);
+    Task<OcrProcessingResult> ProcessConsultationImageAsync(byte[] imageBytes, string contentType, string? model = null);
 }
 
 public class GeminiOcrService : IGeminiOcrService
@@ -169,8 +179,8 @@ public class GeminiOcrService : IGeminiOcrService
         _httpClientFactory = httpClientFactory;
         
         _projectId = configuration["GCP:ProjectId"] ?? throw new Exception("GCP:ProjectId not configured");
-        _location = configuration["GCP:Location"] ?? "asia-south1";
-        _model = configuration["VertexAI:Model"] ?? "gemini-1.5-pro-001";
+        _location = configuration["GCP:Location"] ?? "us-central1";
+        _model = configuration["VertexAI:Model"] ?? "gemini-2.5-flash";
         _temperature = configuration.GetValue<double>("VertexAI:Temperature", 0.1);
         _maxRetries = configuration.GetValue<int>("VertexAI:MaxRetries", 3);
     }
@@ -573,6 +583,34 @@ public class GeminiOcrService : IGeminiOcrService
         {
             _logger.LogError(ex, "Failed to parse Vertex AI response or extracted JSON");
             throw new Exception("Failed to parse OCR results", ex);
+        }
+    }
+    
+    public async Task<OcrProcessingResult> ProcessConsultationImageAsync(
+        byte[] imageBytes,
+        string contentType,
+        string? model = null)
+    {
+        try
+        {
+            var extractedData = await ExtractConsultationDataAsync(imageBytes, contentType, model);
+            
+            return new OcrProcessingResult
+            {
+                Success = true,
+                ExtractedData = extractedData,
+                ModelUsed = model ?? _model,
+                RawText = $"Extracted consultation data with {extractedData?.Diagnosis?.Count ?? 0} diagnoses and {extractedData?.Symptoms?.Count ?? 0} symptoms"
+            };
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to process consultation image");
+            return new OcrProcessingResult
+            {
+                Success = false,
+                ErrorMessage = ex.Message
+            };
         }
     }
     

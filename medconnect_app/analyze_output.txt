@@ -1,0 +1,23 @@
+Analyzing medconnect_app...                                     
+
+   info - 'background' is deprecated and shouldn't be used. Use surface instead. This feature was deprecated after v3.18.0-0.1.pre - lib\config\theme.dart:24:7 - deprecated_member_use
+  error - The name 'PatientResponse' isn't a type, so it can't be used as a type argument - lib\core\providers\patient_provider.dart:11:88 - non_type_as_type_argument
+  error - The name 'PatientResponse' isn't a type, so it can't be used as a type argument - lib\core\providers\patient_provider.dart:15:65 - non_type_as_type_argument
+  error - The name 'PatientResponse' isn't a type, so it can't be used as a type argument - lib\core\providers\patient_provider.dart:32:10 - non_type_as_type_argument
+  error - Undefined class 'CreatePatientRequest' - lib\core\providers\patient_provider.dart:32:42 - undefined_class
+   info - Don't invoke 'print' in production code - lib\data\repositories\consultation_repository.dart:29:11 - avoid_print
+  error - The method 'patientMedicalInfo' isn't defined for the type 'ApiConstants' - lib\data\repositories\patient_repository.dart:68:22 - undefined_method
+  error - The method 'patientMedicalInfo' isn't defined for the type 'ApiConstants' - lib\data\repositories\patient_repository.dart:82:22 - undefined_method
+   info - 'value' is deprecated and shouldn't be used. Use initialValue instead. This will set the initial value for the form field. This feature was deprecated after v3.33.0-1.0.pre - lib\presentation\screens\auth\register_screen.dart:99:19 - deprecated_member_use
+  error - Undefined name '_selectedDate' - lib\presentation\screens\create_patient_screen.dart:61:20 - undefined_identifier
+warning - Unused import: '../../data/models/user_model.dart' - lib\presentation\screens\dashboard_screen.dart:5:8 - unused_import
+   info - Don't use 'BuildContext's across async gaps, guarded by an unrelated 'mounted' check - lib\presentation\screens\doctor\doctor_dashboard_screen.dart:51:15 - use_build_context_synchronously
+  error - Target of URI doesn't exist: '../data/models/user_model.dart' - lib\presentation\screens\login_screen.dart:4:57 - uri_does_not_exist
+warning - The receiver can't be null, so the null-aware operator '?.' is unnecessary - lib\presentation\screens\patient_list_screen.dart:150:35 - invalid_null_aware_operator
+warning - The left operand can't be null, so the right operand is never executed - lib\presentation\screens\patient_list_screen.dart:164:43 - dead_null_aware_expression
+warning - The receiver can't be null, so the null-aware operator '?.' is unnecessary - lib\presentation\screens\select_patient_screen.dart:112:35 - invalid_null_aware_operator
+warning - The left operand can't be null, so the right operand is never executed - lib\presentation\screens\select_patient_screen.dart:126:43 - dead_null_aware_expression
+   info - Use 'const' with the constructor to improve performance - lib\presentation\screens\splash_screen.dart:43:13 - prefer_const_constructors
+  error - The name 'MyApp' isn't a class - test\widget_test.dart:16:35 - creation_with_non_type
+
+19 issues found. (ran in 17.5s)

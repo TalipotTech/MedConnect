@@ -1,0 +1,296 @@
+using MedConnect.API.Data;
+using MedConnect.API.Models;
+using Microsoft.EntityFrameworkCore;
+using MongoDB.Driver;
+using System.Text.Json;
+
+namespace MedConnect.API.Services;
+
+public interface IConsultationService
+{
+    Task<(Consultation consultation, ConsultationRecord record)> CreateConsultationWithImageAsync(
+        long doctorId,
+        long patientId,
+        byte[] imageBytes,
+        string contentType);
+    
+    Task<ConsultationRecord?> GetConsultationRecordAsync(string mongoDocumentId);
+    
+    Task<List<ConsultationRecord>> GetPatientConsultationRecordsAsync(long patientId, int limit = 20, int skip = 0);
+}
+
+public class ConsultationService : IConsultationService
+{
+    private readonly MedConnectDbContext _context;
+    private readonly IMongoDatabase _mongodb;
+    private readonly IGeminiOcrService _geminiOcr;
+    private readonly ICloudStorageService _storage;
+    private readonly ILogger<ConsultationService> _logger;
+    
+    public ConsultationService(
+        MedConnectDbContext context,
+        IMongoDatabase mongodb,
+        IGeminiOcrService geminiOcr,
+        ICloudStorageService storage,
+        ILogger<ConsultationService> logger)
+    {
+        _context = context;
+        _mongodb = mongodb;
+        _geminiOcr = geminiOcr;
+        _storage = storage;
+        _logger = logger;
+    }
+    
+    public async Task<(Consultation consultation, ConsultationRecord record)> CreateConsultationWithImageAsync(
+        long doctorId,
+        long patientId,
+        byte[] imageBytes,
+        string contentType)
+    {
+        _logger.LogInformation("Creating consultation for Patient {PatientId} by Doctor {DoctorId}", 
+            patientId, doctorId);
+        
+        // Step 1: Verify patient exists
+        var patient = await _context.Patients.FindAsync(patientId);
+        if (patient == null)
+        {
+            throw new InvalidOperationException($"Patient {patientId} not found");
+        }
+        
+        // Step 2: Verify doctor exists
+        var doctor = await _context.Doctors.FindAsync(doctorId);
+        if (doctor == null)
+        {
+            throw new InvalidOperationException($"Doctor {doctorId} not found");
+        }
+        
+        // Step 3: Upload image to cloud storage
+        _logger.LogInformation("Uploading consultation image to cloud storage");
+        var imageUrl = await _storage.UploadImageAsync(imageBytes, contentType, "consultations");
+        _logger.LogInformation("Image uploaded: {ImageUrl}", imageUrl);
+        
+        // Step 4: Process image with Gemini OCR
+        _logger.LogInformation("Processing image with Gemini OCR");
+        var ocrResult = await _geminiOcr.ProcessConsultationImageAsync(imageBytes, contentType);
+        
+        if (ocrResult == null || !ocrResult.Success)
+        {
+            _logger.LogWarning("OCR processing failed for consultation image");
+            throw new InvalidOperationException("Failed to process consultation image: " + ocrResult?.ErrorMessage);
+        }
+        
+        _logger.LogInformation("OCR processing completed with confidence: {Confidence}", 
+            ocrResult.ExtractedData?.OcrConfidence);
+        
+        // Step 5: Create consultation record in PostgreSQL
+        var consultation = new Consultation
+        {
+            DoctorId = doctorId,
+            PatientId = patientId,
+            OriginalImageUrl = imageUrl,
+            MongoDocumentId = "", // Will be updated after MongoDB insert
+            OcrConfidence = ocrResult.ExtractedData?.OcrConfidence ?? 0.0,
+            SummaryTags = ExtractSummaryTags(ocrResult.ExtractedData),
+            ConsultationDate = DateTime.UtcNow,
+            CreatedAt = DateTime.UtcNow
+        };
+        
+        _context.Consultations.Add(consultation);
+        await _context.SaveChangesAsync();
+        
+        _logger.LogInformation("Consultation created in PostgreSQL: {ConsultationId}", consultation.Id);
+        
+        // Step 6: Create detailed record in MongoDB (optional - system continues if MongoDB fails)
+        var consultationRecord = new ConsultationRecord
+        {
+            ConsultationId = consultation.Id,
+            PatientId = patientId,
+            DoctorId = doctorId,
+            RawOcrText = ocrResult.RawText,
+            OcrConfidence = ocrResult.ExtractedData?.OcrConfidence ?? 0.0,
+            ProcessingModel = ocrResult.ModelUsed ?? "gemini-1.5-pro",
+            ProcessedAt = DateTime.UtcNow,
+            ExtractedData = MapToExtractedData(ocrResult.ExtractedData),
+            CreatedAt = DateTime.UtcNow
+        };
+        
+        try
+        {
+            var collection = _mongodb.GetCollection<ConsultationRecord>("consultation_records");
+            await collection.InsertOneAsync(consultationRecord);
+            
+            _logger.LogInformation("Consultation record created in MongoDB: {MongoId}", consultationRecord.Id);
+            
+            // Step 7: Update PostgreSQL with MongoDB reference
+            consultation.MongoDocumentId = consultationRecord.Id!;
+            await _context.SaveChangesAsync();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to save to MongoDB, continuing with PostgreSQL only. ConsultationId: {ConsultationId}", consultation.Id);
+            // Continue without MongoDB - the essential data is in PostgreSQL
+        }
+        
+        _logger.LogInformation("Consultation creation completed successfully: {ConsultationId}", consultation.Id);
+        
+        return (consultation, consultationRecord);
+    }
+    
+    public async Task<ConsultationRecord?> GetConsultationRecordAsync(string mongoDocumentId)
+    {
+        try
+        {
+            var collection = _mongodb.GetCollection<ConsultationRecord>("consultation_records");
+            var filter = Builders<ConsultationRecord>.Filter.Eq(r => r.Id, mongoDocumentId);
+            
+            return await collection.Find(filter).FirstOrDefaultAsync();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to retrieve consultation record from MongoDB: {MongoDocumentId}", mongoDocumentId);
+            return null;
+        }
+    }
+    
+    public async Task<List<ConsultationRecord>> GetPatientConsultationRecordsAsync(
+        long patientId, 
+        int limit = 20, 
+        int skip = 0)
+    {
+        try
+        {
+            var collection = _mongodb.GetCollection<ConsultationRecord>("consultation_records");
+            var filter = Builders<ConsultationRecord>.Filter.Eq(r => r.PatientId, patientId);
+            var sort = Builders<ConsultationRecord>.Sort.Descending(r => r.CreatedAt);
+            
+            return await collection.Find(filter)
+                .Sort(sort)
+                .Skip(skip)
+                .Limit(limit)
+                .ToListAsync();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to retrieve consultation records from MongoDB for patient: {PatientId}", patientId);
+            return new List<ConsultationRecord>();
+        }
+    }
+    
+    private string[] ExtractSummaryTags(ConsultationExtractedData? data)
+    {
+        if (data == null) return Array.Empty<string>();
+        
+        var tags = new List<string>();
+        
+        // Add diagnosis tags
+        if (data.Diagnosis != null && data.Diagnosis.Count > 0)
+        {
+            tags.AddRange(data.Diagnosis.Select(d => d.ToLower().Trim()));
+        }
+        
+        // Add symptom tags
+        if (data.Symptoms != null && data.Symptoms.Count > 0)
+        {
+            tags.AddRange(data.Symptoms.Select(s => s.ToLower().Trim()));
+        }
+        
+        return tags.Distinct().Take(10).ToArray();
+    }
+    
+    private ExtractedConsultationData MapToExtractedData(ConsultationExtractedData? ocrData)
+    {
+        if (ocrData == null)
+        {
+            return new ExtractedConsultationData();
+        }
+        
+        return new ExtractedConsultationData
+        {
+            ChiefComplaint = ocrData.ChiefComplaint,
+            HistoryOfPresentIllness = ocrData.ClinicalNotes,
+            Symptoms = MapSymptoms(ocrData.Symptoms),
+            VitalSigns = MapVitals(ocrData.Vitals),
+            PhysicalExamination = null,
+            Diagnosis = new DiagnosisDetail
+            {
+                Primary = ocrData.Diagnosis?.FirstOrDefault(),
+                Secondary = ocrData.Diagnosis?.Skip(1).ToList() ?? new List<string>()
+            },
+            ClinicalNotes = ocrData.ClinicalNotes,
+            FollowUp = null
+        };
+    }
+    
+    private List<SymptomDetail> MapSymptoms(List<string>? symptoms)
+    {
+        if (symptoms == null || symptoms.Count == 0)
+            return new List<SymptomDetail>();
+        
+        return symptoms.Select(s => new SymptomDetail
+        {
+            Name = s,
+            Duration = null,
+            Severity = null
+        }).ToList();
+    }
+    
+    private VitalSigns? MapVitals(VitalsDto? vitals)
+    {
+        if (vitals == null) return null;
+        
+        return new VitalSigns
+        {
+            Temperature = ParseMeasurement(vitals.Temperature, "F"),
+            BloodPressure = ParseBloodPressure(vitals.BloodPressure),
+            Pulse = ParseMeasurement(vitals.Pulse, "bpm"),
+            SpO2 = ParseMeasurement(vitals.SpO2, "%"),
+            Weight = ParseMeasurement(vitals.Weight, "kg")
+        };
+    }
+    
+    private MeasurementValue? ParseMeasurement(string? value, string defaultUnit)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return null;
+        
+        // Try to extract numeric value
+        var numericPart = new string(value.Where(c => char.IsDigit(c) || c == '.').ToArray());
+        if (double.TryParse(numericPart, out var numValue))
+        {
+            return new MeasurementValue
+            {
+                Value = numValue,
+                Unit = defaultUnit
+            };
+        }
+        
+        return null;
+    }
+    
+    private BloodPressureValue? ParseBloodPressure(string? bp)
+    {
+        if (string.IsNullOrWhiteSpace(bp))
+            return null;
+        
+        // Expected format: "120/80" or "120/80 mmHg"
+        var parts = bp.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 2)
+        {
+            var systolicStr = new string(parts[0].Where(char.IsDigit).ToArray());
+            var diastolicStr = new string(parts[1].Where(char.IsDigit).ToArray());
+            
+            if (int.TryParse(systolicStr, out var systolic) && 
+                int.TryParse(diastolicStr, out var diastolic))
+            {
+                return new BloodPressureValue
+                {
+                    Systolic = systolic,
+                    Diastolic = diastolic,
+                    Unit = "mmHg"
+                };
+            }
+        }
+        
+        return null;
+    }
+}

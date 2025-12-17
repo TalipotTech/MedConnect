@@ -217,6 +217,96 @@ public class AuthController : ControllerBase
     }
     
     /// <summary>
+    /// Refresh access token using refresh token
+    /// </summary>
+    [HttpPost("refresh")]
+    [ProducesResponseType(typeof(AuthResponse), 200)]
+    [ProducesResponseType(400)]
+    [ProducesResponseType(401)]
+    public async Task<IActionResult> RefreshToken([FromBody] RefreshTokenRequest request)
+    {
+        try
+        {
+            if (string.IsNullOrEmpty(request.RefreshToken))
+            {
+                return BadRequest(new { error = "Refresh token is required" });
+            }
+            
+            // For simplicity, we'll decode the refresh token to get user ID
+            // In production, you should store refresh tokens in database with expiry
+            var handler = new JwtSecurityTokenHandler();
+            JwtSecurityToken? jwtToken;
+            
+            try
+            {
+                jwtToken = handler.ReadJwtToken(request.RefreshToken);
+            }
+            catch
+            {
+                return Unauthorized(new { error = "Invalid refresh token" });
+            }
+            
+            var userIdClaim = jwtToken.Claims.FirstOrDefault(c => c.Type == ClaimTypes.NameIdentifier)?.Value;
+            if (string.IsNullOrEmpty(userIdClaim) || !long.TryParse(userIdClaim, out var userId))
+            {
+                return Unauthorized(new { error = "Invalid refresh token claims" });
+            }
+            
+            // Verify user still exists
+            var user = await _context.Users.FindAsync(userId);
+            if (user == null)
+            {
+                return Unauthorized(new { error = "User not found" });
+            }
+            
+            // Get profile ID
+            long? profileId = null;
+            if (user.Role == Models.UserRole.Doctor)
+            {
+                var doctor = await _context.Doctors.FirstOrDefaultAsync(d => d.UserId == user.Id);
+                profileId = doctor?.Id;
+            }
+            else if (user.Role == Models.UserRole.Patient)
+            {
+                var patient = await _context.Patients.FirstOrDefaultAsync(p => p.UserId == user.Id);
+                profileId = patient?.Id;
+            }
+            else if (user.Role == Models.UserRole.Pharmacy)
+            {
+                var pharmacy = await _context.Pharmacies.FirstOrDefaultAsync(p => p.UserId == user.Id);
+                profileId = pharmacy?.Id;
+            }
+            
+            // Generate new tokens
+            var newAccessToken = GenerateAccessToken(user, profileId);
+            var newRefreshToken = GenerateRefreshToken();
+            
+            var response = new AuthResponse
+            {
+                AccessToken = newAccessToken,
+                RefreshToken = newRefreshToken,
+                User = new UserInfo
+                {
+                    Id = user.Id,
+                    Phone = user.Phone,
+                    Email = user.Email,
+                    Role = user.Role.ToString(),
+                    IsVerified = user.IsVerified,
+                    ProfileId = profileId
+                }
+            };
+            
+            _logger.LogInformation("Token refreshed for user {UserId}", userId);
+            return Ok(response);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error during token refresh");
+            return StatusCode(500, new { error = "Token refresh failed", details = ex.Message });
+        }
+    }
+    
+    /// <summary>
     /// Get current user profile
     /// </summary>
     [HttpGet("profile")]
@@ -335,4 +425,9 @@ public class AuthController : ControllerBase
         rng.GetBytes(randomNumber);
         return Convert.ToBase64String(randomNumber);
     }
+}
+
+public class RefreshTokenRequest
+{
+    public string RefreshToken { get; set; } = string.Empty;
 }

@@ -4,11 +4,69 @@
 # API Configuration
 $apiBaseUrl = "http://localhost:5000"  # Using HTTP for development testing
 $skipCertCheck = $true  # Set to $false in production
+$global:authToken = $null
 
 Write-Host "═══════════════════════════════════════════════════════" -ForegroundColor Cyan
 Write-Host "  MedConnect Vertex AI Gemini OCR Test Suite" -ForegroundColor Cyan
 Write-Host "═══════════════════════════════════════════════════════" -ForegroundColor Cyan
 Write-Host ""
+
+# Function to login and get auth token
+function Get-AuthToken {
+    param(
+        [string]$Phone = "9876543210",
+        [string]$Password = "Doctor@123",
+        [int]$MaxRetries = 3
+    )
+    
+    Write-Host "Authenticating..." -ForegroundColor Yellow
+    
+    for ($i = 1; $i -le $MaxRetries; $i++) {
+        try {
+            $uri = "$apiBaseUrl/api/auth/login"
+            Write-Host "  Attempt $i of $MaxRetries - POST $uri" -ForegroundColor Gray
+            
+            $body = @{
+                phone = $Phone
+                password = $Password
+            } | ConvertTo-Json
+            
+            $response = if ($skipCertCheck) {
+                Invoke-RestMethod -Uri $uri -Method Post -Body $body -ContentType "application/json" -SkipCertificateCheck -TimeoutSec 10
+            } else {
+                Invoke-RestMethod -Uri $uri -Method Post -Body $body -ContentType "application/json" -TimeoutSec 10
+            }
+            
+            if ($response.accessToken) {
+                Write-Host "✅ Authentication successful" -ForegroundColor Green
+                Write-Host "👤 User: $($response.user.phone) ($($response.user.role))" -ForegroundColor Gray
+                Write-Host ""
+                return $response.accessToken
+            }
+            
+        } catch {
+            Write-Host "  ❌ Attempt $i failed: $($_.Exception.Message)" -ForegroundColor Red
+            
+            if ($_.ErrorDetails.Message) {
+                Write-Host "  Details: $($_.ErrorDetails.Message)" -ForegroundColor Gray
+            }
+            
+            if ($i -lt $MaxRetries) {
+                Write-Host "  Retrying in 2 seconds..." -ForegroundColor Yellow
+                Start-Sleep -Seconds 2
+            }
+        }
+    }
+    
+    Write-Host ""
+    Write-Host "❌ Authentication failed after $MaxRetries attempts" -ForegroundColor Red
+    Write-Host "Please ensure:" -ForegroundColor Yellow
+    Write-Host "  1. API is running (dotnet run in MedConnect.API folder)" -ForegroundColor White
+    Write-Host "  2. Database is accessible" -ForegroundColor White
+    Write-Host "  3. Check API logs for errors" -ForegroundColor White
+    Write-Host ""
+    return $null
+}
 
 # Function to test OCR endpoint
 function Test-OcrEndpoint {
@@ -41,14 +99,18 @@ function Test-OcrEndpoint {
             image = $imageFile
         }
         
+        $headers = @{
+            Authorization = "Bearer $global:authToken"
+        }
+        
         Write-Host "🚀 Sending request to Vertex AI..." -ForegroundColor Cyan
         $startTime = Get-Date
         
         # Make the API call
         $response = if ($skipCertCheck) {
-            Invoke-RestMethod -Uri $uri -Method Post -Form $form -SkipCertificateCheck
+            Invoke-RestMethod -Uri $uri -Method Post -Form $form -Headers $headers -SkipCertificateCheck
         } else {
-            Invoke-RestMethod -Uri $uri -Method Post -Form $form
+            Invoke-RestMethod -Uri $uri -Method Post -Form $form -Headers $headers
         }
         
         $endTime = Get-Date
@@ -167,6 +229,13 @@ Write-Host ""
 # Step 1: Check prerequisites
 Test-ApiConnection
 Test-GcpAuthentication
+
+# Step 1.5: Authenticate
+$global:authToken = Get-AuthToken
+if (-not $global:authToken) {
+    Write-Host "❌ Cannot proceed without authentication" -ForegroundColor Red
+    exit
+}
 
 # Step 2: Test health endpoint
 Test-HealthEndpoint

@@ -178,6 +178,21 @@ public class ConsultationListResponse
     public List<ConsultationResponse> Consultations { get; set; } = new();
 }
 
+public class ConsultationDetailResponse
+{
+    public long Id { get; set; }
+    public long DoctorId { get; set; }
+    public string? DoctorName { get; set; }
+    public long PatientId { get; set; }
+    public string? PatientName { get; set; }
+    public required string OriginalImageUrl { get; set; }
+    public required string MongoDocumentId { get; set; }
+    public string[] SummaryTags { get; set; } = Array.Empty<string>();
+    public double? ConfidenceScore { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public MedConnect.API.Models.ExtractedConsultationData? ExtractedData { get; set; }
+}
+
 // ============================================================================
 // PRESCRIPTION DTOs
 // ============================================================================

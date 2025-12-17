@@ -107,7 +107,7 @@ public class PatientsController : ControllerBase
     }
     
     /// <summary>
-    /// Search patients by phone or name (for doctors)
+    /// Search patients by phone or name (for doctors). Empty query returns all patients.
     /// </summary>
     [HttpGet("search")]
     [Authorize(Roles = "Doctor")]
@@ -116,15 +116,18 @@ public class PatientsController : ControllerBase
     {
         try
         {
-            if (string.IsNullOrWhiteSpace(query))
+            IQueryable<Patient> patientsQuery = _context.Patients;
+            
+            // If query is provided, filter by phone or name
+            if (!string.IsNullOrWhiteSpace(query))
             {
-                return BadRequest(new { error = "Search query is required" });
+                patientsQuery = patientsQuery.Where(p => 
+                    p.Phone.Contains(query) || 
+                    (p.FullName != null && p.FullName.Contains(query)));
             }
             
-            var patients = await _context.Patients
-                .Where(p => 
-                    p.Phone.Contains(query) || 
-                    (p.FullName != null && p.FullName.Contains(query)))
+            var patients = await patientsQuery
+                .OrderByDescending(p => p.CreatedAt)
                 .Take(limit)
                 .ToListAsync();
             
