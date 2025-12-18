@@ -1,0 +1,2 @@
+ gcloud auth application-default login
+ .\cloud-sql-proxy.exe --port 5433 booming-being-472504-s5:asia-south1:medconnect-postgres
