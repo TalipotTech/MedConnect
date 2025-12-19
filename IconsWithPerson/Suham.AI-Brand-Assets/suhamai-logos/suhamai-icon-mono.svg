@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Background circle -->
+  <circle cx="256" cy="256" r="240" fill="#0EA5E9"/>
+  
+  <!-- Inner subtle ring -->
+  <circle cx="256" cy="256" r="200" fill="none" stroke="white" stroke-width="2" opacity="0.15"/>
+  
+  <!-- Medical Cross -->
+  <g fill="white">
+    <!-- Vertical bar -->
+    <rect x="216" y="96" width="80" height="320" rx="16" ry="16"/>
+    <!-- Horizontal bar -->
+    <rect x="96" y="216" width="320" height="80" rx="16" ry="16"/>
+  </g>
+  
+  <!-- AI Pulse/Heartbeat line - white with transparency -->
+  <polyline 
+    points="96,256 150,256 175,180 205,340 240,220 270,290 300,256 330,200 360,310 390,256 416,256" 
+    fill="none" 
+    stroke="white" 
+    stroke-width="10" 
+    stroke-linecap="round" 
+    stroke-linejoin="round"
+    opacity="0.9"
+  />
+  
+  <!-- AI connection dots -->
+  <circle cx="96" cy="256" r="8" fill="white" opacity="0.9"/>
+  <circle cx="416" cy="256" r="8" fill="white" opacity="0.9"/>
+</svg>

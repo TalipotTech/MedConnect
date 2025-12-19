@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <!--
+    If you are serving your web app in a path other than the root, change the
+    href value below to reflect the base path you are serving from.
+
+    The path provided below has to start and end with a slash "/" in order for
+    it to work correctly.
+
+    For more details:
+    * https://developer.mozilla.org/en-US/docs/Web/HTML/Element/base
+
+    This is a placeholder for base href that will be replaced by the value of
+    the `--base-href` argument provided to `flutter build`.
+  -->
+  <base href="/">
+
+  <meta charset="UTF-8">
+  <meta content="IE=Edge" http-equiv="X-UA-Compatible">
+  <meta name="description" content="Suham.AI - AI-Powered Healthcare Platform">
+  
+  <!-- Cache busting -->
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate, max-age=0">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+  <meta name="app-version" content="20251219-204744">
+
+  <!-- iOS meta tags & icons -->
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="Suham.AI">
+  <link rel="apple-touch-icon" href="icons/Icon-192.png">
+
+  <!-- Favicon -->
+  <link rel="icon" type="image/png" href="favicon.png"/>
+
+  <title>Suham.AI</title>
+  <link rel="manifest" href="manifest.json">
+  
+  <script>
+    // AGGRESSIVE cache clearing for mobile and desktop
+    console.log('APP VERSION: 20251219-204744');
+    
+    // Check if we just reloaded to avoid infinite loop
+    var reloadFlag = sessionStorage.getItem('cache-cleared');
+    
+    if (!reloadFlag) {
+      // Force reload if localStorage has old version
+      var currentVersion = '20251219-204744';
+      var storedVersion = localStorage.getItem('app-version');
+      
+      if (storedVersion !== currentVersion) {
+        console.log('Version mismatch! Stored:', storedVersion, 'Current:', currentVersion);
+        
+        // Set flag to prevent infinite reload
+        sessionStorage.setItem('cache-cleared', 'true');
+        
+        // Clear everything EXCEPT the sessionStorage flag
+        localStorage.clear();
+        localStorage.setItem('app-version', currentVersion);
+        
+        // Force clear service worker
+        if ('serviceWorker' in navigator) {
+          navigator.serviceWorker.getRegistrations().then(function(registrations) {
+            for(let registration of registrations) {
+              registration.unregister();
+              console.log('ServiceWorker unregistered');
+            }
+          });
+          
+          // Clear all caches
+          if ('caches' in window) {
+            caches.keys().then(function(names) {
+              for (let name of names) {
+                caches.delete(name);
+                console.log('Cache deleted:', name);
+              }
+            }).then(function() {
+              // Force reload after cache clear
+              console.log('Reloading page after cache clear...');
+              window.location.reload(true);
+            });
+          } else {
+            window.location.reload(true);
+          }
+        } else {
+          window.location.reload(true);
+        }
+      } else {
+        console.log('Version OK:', currentVersion);
+        // Clear the reload flag for next time
+        sessionStorage.removeItem('cache-cleared');
+      }
+    } else {
+      console.log('Cache cleared, reload complete');
+      sessionStorage.removeItem('cache-cleared');
+    }
+  </script>
+</head>
+<body>
+  <script src="flutter_bootstrap.js" async></script>
+</body>
+</html>

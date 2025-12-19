@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 280">
+  <defs>
+    <!-- Primary gradient -->
+    <linearGradient id="primaryGradient" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#0EA5E9;stop-opacity:1" />
+      <stop offset="100%" style="stop-color:#8B5CF6;stop-opacity:1" />
+    </linearGradient>
+    <!-- AI Accent gradient -->
+    <linearGradient id="aiGradient" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" style="stop-color:#14B8A6;stop-opacity:1" />
+      <stop offset="100%" style="stop-color:#22D3EE;stop-opacity:1" />
+    </linearGradient>
+    <!-- Text gradient -->
+    <linearGradient id="textGradient" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" style="stop-color:#0EA5E9;stop-opacity:1" />
+      <stop offset="60%" style="stop-color:#8B5CF6;stop-opacity:1" />
+      <stop offset="100%" style="stop-color:#14B8A6;stop-opacity:1" />
+    </linearGradient>
+    <!-- AI text gradient -->
+    <linearGradient id="aiTextGradient" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" style="stop-color:#14B8A6;stop-opacity:1" />
+      <stop offset="100%" style="stop-color:#22D3EE;stop-opacity:1" />
+    </linearGradient>
+  </defs>
+  
+  <!-- Icon (centered, scaled) -->
+  <g transform="translate(40, 15) scale(0.3125)">
+    <!-- Background circle -->
+    <circle cx="256" cy="256" r="240" fill="url(#primaryGradient)"/>
+    <!-- Inner ring -->
+    <circle cx="256" cy="256" r="200" fill="none" stroke="white" stroke-width="2" opacity="0.2"/>
+    <!-- Medical Cross -->
+    <g fill="white">
+      <rect x="216" y="96" width="80" height="320" rx="16" ry="16"/>
+      <rect x="96" y="216" width="320" height="80" rx="16" ry="16"/>
+    </g>
+    <!-- AI Pulse line -->
+    <polyline 
+      points="96,256 150,256 175,180 205,340 240,220 270,290 300,256 330,200 360,310 390,256 416,256" 
+      fill="none" 
+      stroke="url(#aiGradient)" 
+      stroke-width="10" 
+      stroke-linecap="round" 
+      stroke-linejoin="round"
+    />
+    <circle cx="96" cy="256" r="8" fill="#14B8A6"/>
+    <circle cx="416" cy="256" r="8" fill="#22D3EE"/>
+  </g>
+  
+  <!-- App Name: Suham.AI (centered) -->
+  <text x="120" y="215" font-family="'Segoe UI', Arial, sans-serif" font-size="40" font-weight="700" text-anchor="middle">
+    <tspan fill="url(#textGradient)">Suham</tspan><tspan fill="#8B5CF6" font-size="36">.</tspan><tspan fill="url(#aiTextGradient)" font-weight="800">AI</tspan>
+  </text>
+  
+  <!-- Tagline (centered) -->
+  <text x="120" y="242" font-family="'Segoe UI', Arial, sans-serif" font-size="13" fill="#64748B" text-anchor="middle" letter-spacing="0.5">
+    I'm Cured. I'm OK.
+  </text>
+  
+  <!-- Alternative tagline line -->
+  <text x="120" y="262" font-family="'Segoe UI', Arial, sans-serif" font-size="10" fill="#94A3B8" text-anchor="middle" letter-spacing="2">
+    AI-POWERED HEALTHCARE
+  </text>
+</svg>

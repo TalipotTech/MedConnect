@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 60">
+  <defs>
+    <!-- Text gradient -->
+    <linearGradient id="textGradient" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" style="stop-color:#0EA5E9;stop-opacity:1" />
+      <stop offset="60%" style="stop-color:#8B5CF6;stop-opacity:1" />
+      <stop offset="100%" style="stop-color:#14B8A6;stop-opacity:1" />
+    </linearGradient>
+    <!-- AI text gradient -->
+    <linearGradient id="aiTextGradient" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" style="stop-color:#14B8A6;stop-opacity:1" />
+      <stop offset="100%" style="stop-color:#22D3EE;stop-opacity:1" />
+    </linearGradient>
+  </defs>
+  
+  <!-- App Name: Suham.AI -->
+  <text x="10" y="42" font-family="'Segoe UI', Arial, sans-serif" font-size="44" font-weight="700">
+    <tspan fill="url(#textGradient)">Suham</tspan><tspan fill="#8B5CF6" font-size="40">.</tspan><tspan fill="url(#aiTextGradient)" font-weight="800">AI</tspan>
+  </text>
+</svg>

@@ -140,10 +140,20 @@ public class ConsultationService : IConsultationService
     {
         try
         {
+            _logger.LogDebug("Fetching MongoDB record: {MongoDocumentId}", mongoDocumentId);
             var collection = _mongodb.GetCollection<ConsultationRecord>("consultation_records");
             var filter = Builders<ConsultationRecord>.Filter.Eq(r => r.Id, mongoDocumentId);
             
-            return await collection.Find(filter).FirstOrDefaultAsync();
+            // Add timeout to prevent hanging
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            var result = await collection.Find(filter).FirstOrDefaultAsync(cts.Token);
+            _logger.LogDebug("Retrieved MongoDB record: {MongoDocumentId}", mongoDocumentId);
+            return result;
+        }
+        catch (OperationCanceledException)
+        {
+            _logger.LogWarning("Timeout retrieving consultation record from MongoDB: {MongoDocumentId}", mongoDocumentId);
+            return null;
         }
         catch (Exception ex)
         {

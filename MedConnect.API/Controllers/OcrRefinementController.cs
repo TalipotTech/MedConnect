@@ -238,14 +238,6 @@ public class OcrRefinementController : ControllerBase
                 originalImage.SaveAsJpeg(ms, new SixLabors.ImageSharp.Formats.Jpeg.JpegEncoder { Quality = 95 });
                 croppedImageBytes = ms.ToArray();
 
-                // Save debug image to verify what's being sent to Vertex AI
-                var debugPath = Path.Combine("logs", "region-extractions");
-                Directory.CreateDirectory(debugPath);
-                var debugFileName = $"region_{request.ConsultationId}_{DateTime.UtcNow:yyyyMMdd_HHmmss}.jpg";
-                var debugFullPath = Path.Combine(debugPath, debugFileName);
-                await System.IO.File.WriteAllBytesAsync(debugFullPath, croppedImageBytes);
-                _logger.LogInformation("💾 Saved processed region to: {DebugPath}", debugFullPath);
-
                 _logger.LogInformation("Image cropped to region: {Width}x{Height} at ({X}, {Y}), final size: {FinalWidth}x{FinalHeight}, bytes: {ByteCount}", 
                     width, height, x, y, originalImage.Width, originalImage.Height, croppedImageBytes.Length);
             }

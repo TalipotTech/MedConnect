@@ -465,31 +465,37 @@ public class ConsultationsController : ControllerBase
                 .Take(limit)
                 .ToListAsync();
             
-            // Get MongoDB records for each consultation
-            var responses = new List<ConsultationDetailResponse>();
-            foreach (var consultation in consultations)
+            // Fetch MongoDB data for consultations that have it
+            var mongoIds = consultations
+                .Where(c => !string.IsNullOrEmpty(c.MongoDocumentId))
+                .Select(c => c.MongoDocumentId!)
+                .ToList();
+            
+            // Fetch all MongoDB records in parallel
+            var recordTasks = mongoIds.Select(id => _consultationService.GetConsultationRecordAsync(id)).ToList();
+            var records = await Task.WhenAll(recordTasks);
+            
+            // Create a lookup dictionary for faster access
+            var recordLookup = records
+                .Where(r => r != null)
+                .ToDictionary(r => r!.Id, r => r!.ExtractedData);
+            
+            var responses = consultations.Select(consultation => new ConsultationDetailResponse
             {
-                ConsultationRecord? record = null;
-                if (!string.IsNullOrEmpty(consultation.MongoDocumentId))
-                {
-                    record = await _consultationService.GetConsultationRecordAsync(consultation.MongoDocumentId);
-                }
-                
-                responses.Add(new ConsultationDetailResponse
-                {
-                    Id = consultation.Id,
-                    DoctorId = consultation.DoctorId,
-                    DoctorName = consultation.Doctor?.FullName,
-                    PatientId = consultation.PatientId,
-                    PatientName = consultation.Patient?.FullName,
-                    OriginalImageUrl = consultation.OriginalImageUrl,
-                    MongoDocumentId = consultation.MongoDocumentId ?? "",
-                    SummaryTags = consultation.SummaryTags,
-                    ConfidenceScore = consultation.OcrConfidence,
-                    CreatedAt = consultation.CreatedAt,
-                    ExtractedData = record?.ExtractedData
-                });
-            }
+                Id = consultation.Id,
+                DoctorId = consultation.DoctorId,
+                DoctorName = consultation.Doctor?.FullName,
+                PatientId = consultation.PatientId,
+                PatientName = consultation.Patient?.FullName,
+                OriginalImageUrl = consultation.OriginalImageUrl,
+                MongoDocumentId = consultation.MongoDocumentId ?? "",
+                SummaryTags = consultation.SummaryTags,
+                ConfidenceScore = consultation.OcrConfidence,
+                CreatedAt = consultation.CreatedAt,
+                ExtractedData = !string.IsNullOrEmpty(consultation.MongoDocumentId) && recordLookup.ContainsKey(consultation.MongoDocumentId)
+                    ? recordLookup[consultation.MongoDocumentId]
+                    : null
+            }).ToList();
             
             _logger.LogInformation("Retrieved {Count} consultations for patient {PatientId}", responses.Count, patientId);
             return Ok(responses);

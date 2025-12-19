@@ -1,0 +1,34 @@
+runtime: custom
+service: suhamai-api
+env: flex
+
+resources:
+  cpu: 1
+  memory_gb: 1
+  disk_size_gb: 10
+
+automatic_scaling:
+  min_num_instances: 1
+  max_num_instances: 3
+  cpu_utilization:
+    target_utilization: 0.8
+
+beta_settings:
+  cloud_sql_instances: "booming-being-472504-s5:asia-south1:medconnect-postgres"
+
+env_variables:
+  ASPNETCORE_ENVIRONMENT: "Production"
+  GCP__ProjectId: "booming-being-472504-s5"
+  GCP__Location: "us-central1"
+  GCP__UseApplicationDefaultCredentials: "true"
+  VertexAI__Model: "gemini-2.5-flash"
+  ConnectionStrings__PostgreSQL: "Host=/cloudsql/booming-being-472504-s5:asia-south1:medconnect-postgres;Database=medconnect;Username=medconnect_user;Password=DevUser@123;Include Error Detail=true"
+  ConnectionStrings__MongoDB: "mongodb+srv://medconnect_mongodb_user:Talipot%40123@m0.is272vl.mongodb.net/medconnect?retryWrites=true&w=majority&tls=true&tlsAllowInvalidCertificates=true"
+
+liveness_check:
+  path: "/health"
+  check_interval_sec: 30
+
+readiness_check:
+  path: "/health"
+  check_interval_sec: 5

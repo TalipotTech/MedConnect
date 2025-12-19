@@ -1,0 +1,42 @@
+runtime: python311
+service: suhamai-web
+
+instance_class: F1
+
+automatic_scaling:
+  min_idle_instances: 0
+  max_idle_instances: 1
+  min_pending_latency: 30ms
+  max_pending_latency: automatic
+  max_concurrent_requests: 50
+
+handlers:
+- url: /
+  static_files: static/index.html
+  upload: static/index.html
+  secure: always
+  expiration: "0s"
+  http_headers:
+    Cache-Control: "no-cache, no-store, must-revalidate, max-age=0"
+    Pragma: "no-cache"
+    Expires: "0"
+
+- url: /(.+)
+  static_files: static/\1
+  upload: static/.*
+  secure: always
+  expiration: "0s"
+  http_headers:
+    Cache-Control: "no-cache, no-store, must-revalidate, max-age=0"
+    Pragma: "no-cache"
+    Expires: "0"
+
+- url: /.*
+  static_files: static/index.html
+  upload: static/index.html
+  secure: always
+  expiration: "0s"
+  http_headers:
+    Cache-Control: "no-cache, no-store, must-revalidate, max-age=0"
+    Pragma: "no-cache"
+    Expires: "0"

@@ -200,13 +200,31 @@ builder.Services.AddCors(options =>
         }
         else
         {
-            // In production, use configured origins
-            var corsOrigins = builder.Configuration.GetSection("CORS:AllowedOrigins").Get<string[]>() 
-                              ?? Array.Empty<string>();
-            policy.WithOrigins(corsOrigins)
-                  .AllowAnyMethod()
-                  .AllowAnyHeader()
-                  .AllowCredentials();
+            // In production, allow App Engine web app (including version-specific URLs), suhamai.com, and localhost for testing
+            policy.SetIsOriginAllowed(origin =>
+                {
+                    if (string.IsNullOrWhiteSpace(origin)) return false;
+                    var uri = new Uri(origin);
+                    var host = uri.Host;
+                    
+                    // Allow localhost for local development testing against production API
+                    if (host == "localhost" || host == "127.0.0.1")
+                        return true;
+                    
+                    // Allow all App Engine URLs for this project (including version-specific URLs)
+                    if (host.EndsWith(".booming-being-472504-s5.el.r.appspot.com") || host.EndsWith("-booming-being-472504-s5.el.r.appspot.com") ||
+                        host == "booming-being-472504-s5.el.r.appspot.com" || host == "suhamai-api-dot-booming-being-472504-s5.el.r.appspot.com")
+                        return true;
+                    
+                    // Allow custom domains
+                    if (host == "suhamai.com" || host == "www.suhamai.com" || host == "api.suhamai.com")
+                        return true;
+                    
+                    return false;
+                })
+                .AllowAnyMethod()
+                .AllowAnyHeader()
+                .AllowCredentials();
         }
     });
 });
