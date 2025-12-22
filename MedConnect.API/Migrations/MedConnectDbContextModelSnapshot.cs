@@ -244,7 +244,6 @@ namespace MedConnect.API.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("FullName")
-                        .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
@@ -492,8 +491,7 @@ namespace MedConnect.API.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ConsultationId")
-                        .IsUnique();
+                    b.HasIndex("ConsultationId");
 
                     b.HasIndex("SharedWithPharmacyId");
 
@@ -691,8 +689,8 @@ namespace MedConnect.API.Migrations
             modelBuilder.Entity("MedConnect.API.Models.Prescription", b =>
                 {
                     b.HasOne("MedConnect.API.Models.Consultation", "Consultation")
-                        .WithOne("Prescription")
-                        .HasForeignKey("MedConnect.API.Models.Prescription", "ConsultationId")
+                        .WithMany("Prescriptions")
+                        .HasForeignKey("ConsultationId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
@@ -708,7 +706,7 @@ namespace MedConnect.API.Migrations
 
             modelBuilder.Entity("MedConnect.API.Models.Consultation", b =>
                 {
-                    b.Navigation("Prescription");
+                    b.Navigation("Prescriptions");
                 });
 
             modelBuilder.Entity("MedConnect.API.Models.Doctor", b =>

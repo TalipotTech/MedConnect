@@ -116,14 +116,15 @@ public class MedConnectDbContext : DbContext
             entity.Property(e => e.Id).UseIdentityAlwaysColumn();
             
             entity.HasIndex(e => e.Status);
+            entity.HasIndex(e => e.ConsultationId); // Non-unique index
             
             entity.Property(e => e.Status)
                 .HasConversion<string>()
                 .HasMaxLength(30);
             
             entity.HasOne(e => e.Consultation)
-                .WithOne(c => c.Prescription)
-                .HasForeignKey<Prescription>(e => e.ConsultationId)
+                .WithMany(c => c.Prescriptions) // Changed from WithOne to WithMany
+                .HasForeignKey(e => e.ConsultationId)
                 .OnDelete(DeleteBehavior.Cascade);
             
             entity.HasOne(e => e.SharedWithPharmacy)

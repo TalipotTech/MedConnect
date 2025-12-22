@@ -114,6 +114,9 @@ builder.Services.AddScoped<ICloudStorageService, CloudStorageService>();
 builder.Services.AddScoped<IModelSelectionService, ModelSelectionService>();
 builder.Services.AddScoped<IExportService, ExportService>();
 builder.Services.AddScoped<IConsultationService, ConsultationService>();
+builder.Services.AddScoped<IPatientService, PatientService>();
+builder.Services.AddScoped<IPrescriptionService, PrescriptionService>();
+builder.Services.AddScoped<ILabResultService, LabResultService>();
 builder.Services.AddScoped<DatabaseSeeder>();
 
 // ============================================================================
@@ -269,6 +272,171 @@ app.MapGet("/api/system/info", () => Results.Ok(new
     Environment = app.Environment.EnvironmentName,
     Version = "2.0.0-dotnet"
 })).WithTags("System");
+
+// ============================================================================
+// PRESCRIPTION ENDPOINTS
+// ============================================================================
+app.MapPost("/api/v1/prescriptions/scan", async (
+    HttpContext context,
+    IGeminiOcrService ocrService,
+    IPrescriptionService prescriptionService,
+    ILogger<Program> logger) =>
+{
+    var form = await context.Request.ReadFormAsync();
+    var file = form.Files["file"];
+    
+    if (file == null || file.Length == 0)
+        return Results.BadRequest("No file uploaded");
+    
+    if (!long.TryParse(form["consultationId"], out var consultationId))
+        return Results.BadRequest("Invalid consultationId");
+    
+    if (!long.TryParse(form["patientId"], out var patientId))
+        return Results.BadRequest("Invalid patientId");
+    
+    if (!long.TryParse(form["doctorId"], out var doctorId))
+        return Results.BadRequest("Invalid doctorId");
+    
+    logger.LogInformation("Processing prescription scan for Patient {PatientId}", patientId);
+    
+    using var ms = new MemoryStream();
+    await file.CopyToAsync(ms);
+    var imageBytes = ms.ToArray();
+    
+    var extractedData = await ocrService.ExtractPrescriptionDataAsync(imageBytes, file.ContentType);
+    
+    var result = await prescriptionService.CreatePrescriptionAsync(new CreatePrescriptionRequest
+    {
+        ConsultationId = consultationId,
+        PatientId = patientId,
+        DoctorId = doctorId,
+        ImageBytes = imageBytes,
+        ContentType = file.ContentType,
+        ExtractedData = extractedData
+    });
+    
+    logger.LogInformation("Prescription {PrescriptionId} created successfully", result.PrescriptionId);
+    
+    return Results.Ok(result);
+})
+.WithTags("Prescriptions")
+.DisableAntiforgery();
+
+app.MapGet("/api/v1/prescriptions/{id}", async (
+    long id,
+    IPrescriptionService prescriptionService) =>
+{
+    var prescription = await prescriptionService.GetPrescriptionAsync(id);
+    return prescription is not null ? Results.Ok(prescription) : Results.NotFound();
+})
+.WithTags("Prescriptions");
+
+app.MapGet("/api/v1/patients/{patientId}/prescriptions", async (
+    long patientId,
+    IPrescriptionService prescriptionService) =>
+{
+    var prescriptions = await prescriptionService.GetPatientPrescriptionsAsync(patientId);
+    return Results.Ok(prescriptions);
+})
+.WithTags("Prescriptions");
+
+app.MapPost("/api/v1/prescriptions/share", async (
+    SharePrescriptionRequest request,
+    IPrescriptionService prescriptionService,
+    ILogger<Program> logger) =>
+{
+    logger.LogInformation("Sharing prescription {PrescriptionId} with pharmacy {PharmacyId}",
+        request.PrescriptionId, request.PharmacyId);
+    
+    var result = await prescriptionService.ShareWithPharmacyAsync(request);
+    return Results.Ok(result);
+})
+.WithTags("Prescriptions");
+
+// ============================================================================
+// LAB RESULTS ENDPOINTS
+// ============================================================================
+app.MapPost("/api/v1/lab-results/scan", async (
+    HttpContext context,
+    IGeminiOcrService ocrService,
+    ILabResultService labResultService,
+    ILogger<Program> logger) =>
+{
+    var form = await context.Request.ReadFormAsync();
+    var file = form.Files["file"];
+    
+    if (file == null || file.Length == 0)
+        return Results.BadRequest("No file uploaded");
+    
+    if (!long.TryParse(form["patientId"], out var patientId))
+        return Results.BadRequest("Invalid patientId");
+    
+    long? labId = null;
+    if (long.TryParse(form["labId"], out var parsedLabId))
+        labId = parsedLabId;
+    
+    logger.LogInformation("Processing lab result scan for Patient {PatientId}", patientId);
+    
+    using var ms = new MemoryStream();
+    await file.CopyToAsync(ms);
+    var imageBytes = ms.ToArray();
+    
+    var extractedData = await ocrService.ExtractLabResultDataAsync(imageBytes, file.ContentType);
+    
+    var result = await labResultService.CreateLabResultAsync(new CreateLabResultRequest
+    {
+        PatientId = patientId,
+        LabId = labId,
+        ImageBytes = imageBytes,
+        ContentType = file.ContentType,
+        ExtractedData = extractedData
+    });
+    
+    logger.LogInformation("Lab result {LabResultId} created successfully", result.LabResultId);
+    
+    return Results.Ok(result);
+})
+.WithTags("LabResults")
+.DisableAntiforgery();
+
+app.MapGet("/api/v1/lab-results/{id}", async (
+    long id,
+    ILabResultService labResultService) =>
+{
+    var labResult = await labResultService.GetLabResultAsync(id);
+    return labResult is not null ? Results.Ok(labResult) : Results.NotFound();
+})
+.WithTags("LabResults");
+
+app.MapGet("/api/v1/patients/{patientId}/lab-results", async (
+    long patientId,
+    ILabResultService labResultService) =>
+{
+    var labResults = await labResultService.GetPatientLabResultsAsync(patientId);
+    return Results.Ok(labResults);
+})
+.WithTags("LabResults");
+
+// ============================================================================
+// PATIENT ENDPOINTS
+// ============================================================================
+app.MapGet("/api/v1/patients/search", async (
+    string phone,
+    IPatientService patientService) =>
+{
+    var patient = await patientService.FindByPhoneAsync(phone);
+    return patient is not null ? Results.Ok(patient) : Results.NotFound();
+})
+.WithTags("Patients");
+
+app.MapPost("/api/v1/patients", async (
+    CreatePatientRequest request,
+    IPatientService patientService) =>
+{
+    var patient = await patientService.CreatePatientAsync(request);
+    return Results.Created($"/api/v1/patients/{patient.Id}", patient);
+})
+.WithTags("Patients");
 
 // ============================================================================
 // DATABASE MIGRATION (Development only)

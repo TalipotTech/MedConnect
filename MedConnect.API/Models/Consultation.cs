@@ -54,6 +54,6 @@ public class Consultation
     public DateTime ConsultationDate { get; set; } = DateTime.UtcNow;
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     
-    // Navigation
-    public Prescription? Prescription { get; set; }
+    // Navigation - A consultation can have multiple prescriptions (e.g., initial, follow-up)
+    public ICollection<Prescription> Prescriptions { get; set; } = new List<Prescription>();
 }
