@@ -96,47 +96,67 @@ namespace DataMigration
 
                     Console.WriteLine($"  Found {count} records");
 
-                    // Get columns
+                    // Get columns - PostgreSQL might have different casing
                     var columns = new List<string>();
                     var sqlColumns = new List<string>(); // For SQL Server (PascalCase from EF)
-                    using (var schemaCmd = pgConn.CreateCommand())
+                    
+                    // First try to read actual column names from a sample query
+                    using (var testCmd = pgConn.CreateCommand())
                     {
-                        schemaCmd.CommandText = $@"
-                            SELECT column_name 
-                            FROM information_schema.columns 
-                            WHERE table_name = '{table.Name}' 
-                            ORDER BY ordinal_position";
-
-                        using var schemaReader = schemaCmd.ExecuteReader();
-                        while (schemaReader.Read())
+                        testCmd.CommandText = $"SELECT * FROM {table.Name} LIMIT 0";
+                        using var testReader = testCmd.ExecuteReader();
+                        for (int i = 0; i < testReader.FieldCount; i++)
                         {
-                            var colName = schemaReader.GetString(0);
-                            columns.Add(colName); // PostgreSQL snake_case names
+                            var colName = testReader.GetName(i);
+                            columns.Add(colName);
                             
-                            // Convert to PascalCase for SQL Server
-                            var parts = colName.Split('_');
-                            var pascalCase = string.Join("", parts.Select(p => 
-                                char.ToUpper(p[0]) + p.Substring(1)));
-                            sqlColumns.Add(pascalCase);
+                            // For SQL Server, ensure PascalCase
+                            if (colName.Contains("_"))
+                            {
+                                // Convert snake_case to PascalCase
+                                var parts = colName.Split('_');
+                                var pascalCase = string.Join("", parts.Select(p => 
+                                    char.ToUpper(p[0]) + (p.Length > 1 ? p.Substring(1) : "")));
+                                sqlColumns.Add(pascalCase);
+                            }
+                            else
+                            {
+                                // Already in some case, keep for SQL Server
+                                sqlColumns.Add(colName);
+                            }
                         }
                     }
 
-                    // Build SELECT query
+                    // Build SELECT query with quoted identifiers for PostgreSQL case sensitivity
                     var selectColumns = new List<string>();
-                    foreach (var col in columns)
+                    var geoColumnIndices = new List<int>();
+                    
+                    for (int i = 0; i < columns.Count; i++)
                     {
-                        if (table.HasGeo && table.GeoColumns.Contains(col))
+                        var col = columns[i];
+                        var colLower = col.ToLower().Replace("_", "");
+                        
+                        // Check if this is a geography column
+                        var isGeoColumn = table.GeoColumns.Any(gc => 
+                            gc.ToLower().Replace("_", "") == colLower);
+                        
+                        if (isGeoColumn)
                         {
-                            selectColumns.Add($"ST_AsText({col}) as {col}");
+                            selectColumns.Add($"ST_AsText(\"{col}\") as \"{col}\"");
+                            geoColumnIndices.Add(i);
                         }
                         else
                         {
-                            selectColumns.Add(col);
+                            selectColumns.Add($"\"{col}\"");
                         }
                     }
 
                     using var selectCmd = pgConn.CreateCommand();
                     selectCmd.CommandText = $"SELECT {string.Join(", ", selectColumns)} FROM {table.Name}";
+                    
+                    Console.WriteLine($"  SQL: {selectCmd.CommandText}");
+                    Console.WriteLine($"  Columns: {string.Join(", ", columns)}");
+                    Console.WriteLine($"  SQL Columns: {string.Join(", ", sqlColumns)}");
 
                     // Enable identity insert if needed (check SQL Server column name)
                     if (sqlColumns.Contains("Id"))
@@ -163,15 +183,15 @@ namespace DataMigration
                                 {
                                     values[sqlCol] = DBNull.Value;
                                 }
-                                else if (table.HasArray && table.ArrayColumns.Contains(col))
+                                else if (table.HasArray && table.ArrayColumns.Any(ac => ac.ToLower().Replace("_", "") == col.ToLower().Replace("_", "")))
                                 {
                                     // Convert array to JSON
                                     var array = value as string[] ?? Array.Empty<string>();
                                     values[sqlCol] = JsonSerializer.Serialize(array);
                                 }
-                                else if (table.HasGeo && table.GeoColumns.Contains(col))
+                                else if (geoColumnIndices.Contains(i))
                                 {
-                                    // Keep as WKT string for now
+                                    // Already as WKT string from ST_AsText
                                     values[sqlCol] = value;
                                 }
                                 else
@@ -187,9 +207,8 @@ namespace DataMigration
                             for (int i = 0; i < sqlColumns.Count; i++)
                             {
                                 var sqlCol = sqlColumns[i];
-                                var col = columns[i];
                                 
-                                if (table.HasGeo && table.GeoColumns.Contains(col) && values[sqlCol] != DBNull.Value)
+                                if (geoColumnIndices.Contains(i) && values[sqlCol] != DBNull.Value)
                                 {
                                     paramList.Add($"geography::STGeomFromText(@{sqlCol}, 4326)");
                                 }
