@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.Data;
+using System.Linq;
 using System.Text.Json;
 using Npgsql;
 using Microsoft.Data.SqlClient;
@@ -9,6 +11,29 @@ namespace DataMigration
 {
     class Program
     {
+        static string ToSnakeCase(string str)
+        {
+            if (string.IsNullOrEmpty(str)) return str;
+            
+            var result = new System.Text.StringBuilder();
+            result.Append(char.ToLower(str[0]));
+            
+            for (int i = 1; i < str.Length; i++)
+            {
+                if (char.IsUpper(str[i]))
+                {
+                    result.Append('_');
+                    result.Append(char.ToLower(str[i]));
+                }
+                else
+                {
+                    result.Append(str[i]);
+                }
+            }
+            
+            return result.ToString();
+        }
+
         static void Main(string[] args)
         {
             Console.WriteLine("==========================================");
@@ -73,6 +98,7 @@ namespace DataMigration
 
                     // Get columns
                     var columns = new List<string>();
+                    var sqlColumns = new List<string>(); // For SQL Server (PascalCase from EF)
                     using (var schemaCmd = pgConn.CreateCommand())
                     {
                         schemaCmd.CommandText = $@"
@@ -84,7 +110,14 @@ namespace DataMigration
                         using var schemaReader = schemaCmd.ExecuteReader();
                         while (schemaReader.Read())
                         {
-                            columns.Add(schemaReader.GetString(0));
+                            var colName = schemaReader.GetString(0);
+                            columns.Add(colName); // PostgreSQL snake_case names
+                            
+                            // Convert to PascalCase for SQL Server
+                            var parts = colName.Split('_');
+                            var pascalCase = string.Join("", parts.Select(p => 
+                                char.ToUpper(p[0]) + p.Substring(1)));
+                            sqlColumns.Add(pascalCase);
                         }
                     }
 
@@ -105,8 +138,8 @@ namespace DataMigration
                     using var selectCmd = pgConn.CreateCommand();
                     selectCmd.CommandText = $"SELECT {string.Join(", ", selectColumns)} FROM {table.Name}";
 
-                    // Enable identity insert if needed
-                    if (columns.Contains("id"))
+                    // Enable identity insert if needed (check SQL Server column name)
+                    if (sqlColumns.Contains("Id"))
                     {
                         using var identityCmd = sqlConn.CreateCommand();
                         identityCmd.CommandText = $"SET IDENTITY_INSERT {table.Name} ON";
@@ -123,42 +156,44 @@ namespace DataMigration
                             for (int i = 0; i < columns.Count; i++)
                             {
                                 var col = columns[i];
+                                var sqlCol = sqlColumns[i];
                                 var value = reader.GetValue(i);
 
                                 if (value == DBNull.Value)
                                 {
-                                    values[col] = DBNull.Value;
+                                    values[sqlCol] = DBNull.Value;
                                 }
                                 else if (table.HasArray && table.ArrayColumns.Contains(col))
                                 {
                                     // Convert array to JSON
                                     var array = value as string[] ?? Array.Empty<string>();
-                                    values[col] = JsonSerializer.Serialize(array);
+                                    values[sqlCol] = JsonSerializer.Serialize(array);
                                 }
                                 else if (table.HasGeo && table.GeoColumns.Contains(col))
                                 {
                                     // Keep as WKT string for now
-                                    values[col] = value;
+                                    values[sqlCol] = value;
                                 }
                                 else
                                 {
-                                    values[col] = value;
+                                    values[sqlCol] = value;
                                 }
                             }
 
-                            // Build INSERT
-                            var columnList = string.Join(", ", columns.Select(c => $"[{c}]"));
+                            // Build INSERT with SQL Server column names
+                            var columnList = string.Join(", ", sqlColumns.Select(c => $"[{c}]"));
                             var paramList = new List<string>();
 
-                            foreach (var col in columns)
+                            foreach (var sqlCol in sqlColumns)
                             {
-                                if (table.HasGeo && table.GeoColumns.Contains(col) && values[col] != DBNull.Value)
+                                var col = columns[sqlColumns.IndexOf(sqlCol)];
+                                if (table.HasGeo && table.GeoColumns.Contains(col) && values[sqlCol] != DBNull.Value)
                                 {
-                                    paramList.Add($"geography::STGeomFromText(@{col}, 4326)");
+                                    paramList.Add($"geography::STGeomFromText(@{sqlCol}, 4326)");
                                 }
                                 else
                                 {
-                                    paramList.Add($"@{col}");
+                                    paramList.Add($"@{sqlCol}");
                                 }
                             }
 
@@ -167,9 +202,9 @@ namespace DataMigration
                             using var insertCmd = sqlConn.CreateCommand();
                             insertCmd.CommandText = insertSql;
 
-                            foreach (var col in columns)
+                            foreach (var sqlCol in sqlColumns)
                             {
-                                insertCmd.Parameters.AddWithValue($"@{col}", values[col]);
+                                insertCmd.Parameters.AddWithValue($"@{sqlCol}", values[sqlCol]);
                             }
 
                             try
@@ -186,8 +221,8 @@ namespace DataMigration
                         }
                     }
 
-                    // Disable identity insert
-                    if (columns.Contains("id"))
+                    // Disable identity insert (check SQL Server column name)
+                    if (sqlColumns.Contains("Id"))
                     {
                         using var identityCmd = sqlConn.CreateCommand();
                         identityCmd.CommandText = $"SET IDENTITY_INSERT {table.Name} OFF";
