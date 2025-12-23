@@ -13,7 +13,7 @@ using NetTopologySuite.Geometries;
 namespace MedConnect.API.Migrations
 {
     [DbContext(typeof(MedConnectDbContext))]
-    [Migration("20251223051144_InitialSqlServerMigration")]
+    [Migration("20251223051654_InitialSqlServerMigration")]
     partial class InitialSqlServerMigration
     {
         /// <inheritdoc />

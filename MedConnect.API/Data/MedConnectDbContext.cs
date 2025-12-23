@@ -1,5 +1,6 @@
 using MedConnect.API.Models;
 using Microsoft.EntityFrameworkCore;
+using System.Text.Json;
 
 namespace MedConnect.API.Data;
 
@@ -104,9 +105,13 @@ public class MedConnectDbContext : DbContext
                 .HasForeignKey(e => e.PatientId)
                 .OnDelete(DeleteBehavior.Restrict);
             
-            // SQL Server doesn't have native array types, store as JSON string
+            // SQL Server doesn't have native array types, store as JSON string with value converter
             entity.Property(e => e.SummaryTags)
-                .HasColumnType("nvarchar(max)");
+                .HasColumnType("nvarchar(max)")
+                .HasConversion(
+                    v => JsonSerializer.Serialize(v, (JsonSerializerOptions)null),
+                    v => JsonSerializer.Deserialize<string[]>(v, (JsonSerializerOptions)null) ?? Array.Empty<string>()
+                );
         });
         
         // Prescription Configuration
@@ -165,9 +170,13 @@ public class MedConnectDbContext : DbContext
             entity.Property(e => e.Location)
                 .HasColumnType("geography");
             
-            // SQL Server doesn't have native array types, store as JSON string
+            // SQL Server doesn't have native array types, store as JSON string with value converter
             entity.Property(e => e.ServicesOffered)
-                .HasColumnType("nvarchar(max)");
+                .HasColumnType("nvarchar(max)")
+                .HasConversion(
+                    v => JsonSerializer.Serialize(v, (JsonSerializerOptions)null),
+                    v => JsonSerializer.Deserialize<string[]>(v, (JsonSerializerOptions)null) ?? Array.Empty<string>()
+                );
         });
         
         // Lab Result Configuration
