@@ -22,13 +22,15 @@ public class DatabaseSeeder
         {
             _logger.LogInformation("Seeding database with initial data using raw SQL...");
 
-            // Insert users with ON CONFLICT to avoid duplicate errors
+            // Insert users with existence check to avoid duplicate errors
             await _context.Database.ExecuteSqlRawAsync(@"
-                INSERT INTO users (""Phone"", ""Email"", ""PasswordHash"", ""Role"", ""IsVerified"", ""IsActive"", ""CreatedAt"")
-                VALUES 
-                    ('9876543210', 'doctor@medconnect.test', {0}, 'Doctor', true, true, NOW()),
-                    ('9876543212', 'pharmacy@medconnect.test', {1}, 'Pharmacy', true, true, NOW())
-                ON CONFLICT (""Phone"") DO NOTHING",
+                IF NOT EXISTS (SELECT 1 FROM users WHERE [Phone] = '9876543210')
+                    INSERT INTO users ([Phone], [Email], [PasswordHash], [Role], [IsVerified], [IsActive], [CreatedAt])
+                    VALUES ('9876543210', 'doctor@medconnect.test', {0}, 'Doctor', 1, 1, GETUTCDATE())
+                    
+                IF NOT EXISTS (SELECT 1 FROM users WHERE [Phone] = '9876543212')
+                    INSERT INTO users ([Phone], [Email], [PasswordHash], [Role], [IsVerified], [IsActive], [CreatedAt])
+                    VALUES ('9876543212', 'pharmacy@medconnect.test', {1}, 'Pharmacy', 1, 1, GETUTCDATE())",
                 BCrypt.Net.BCrypt.HashPassword("Doctor@123"),
                 BCrypt.Net.BCrypt.HashPassword("Pharmacy@123")
             );
@@ -37,31 +39,36 @@ public class DatabaseSeeder
 
             // Insert doctor profile
             await _context.Database.ExecuteSqlRawAsync(@"
-                INSERT INTO doctors (""UserId"", ""FullName"", ""Specialization"", ""LicenseNumber"", ""ClinicName"", ""ClinicAddress"", ""CreatedAt"")
-                SELECT ""Id"", 'Dr. Kumar', 'General Physician', 'MCI-2024-12345', 'Kumar Medical Clinic', '123 MG Road, Bangalore, Karnataka', NOW()
-                FROM users WHERE ""Phone"" = '9876543210'
-                ON CONFLICT (""UserId"") DO NOTHING");
+                IF NOT EXISTS (SELECT 1 FROM doctors d INNER JOIN users u ON d.[UserId] = u.[Id] WHERE u.[Phone] = '9876543210')
+                BEGIN
+                    INSERT INTO doctors ([UserId], [FullName], [Specialization], [LicenseNumber], [ClinicName], [ClinicAddress], [CreatedAt])
+                    SELECT [Id], 'Dr. Kumar', 'General Physician', 'MCI-2024-12345', 'Kumar Medical Clinic', '123 MG Road, Bangalore, Karnataka', GETUTCDATE()
+                    FROM users WHERE [Phone] = '9876543210'
+                END");
 
             _logger.LogInformation("✅ Doctor profile created");
 
             // Insert patient profiles (check if they exist first)
-            var patientCount = await _context.Database.ExecuteSqlRawAsync(@"
-                INSERT INTO patients (""Phone"", ""FullName"", ""DateOfBirth"", ""Gender"", ""EmergencyContact"", ""CreatedAt"")
-                SELECT '9876543211', 'Amit Sharma', '1990-05-15'::date, 'Male', '+91-9876543299', NOW()
-                WHERE NOT EXISTS (SELECT 1 FROM patients WHERE ""Phone"" = '9876543211')
-                UNION ALL
-                SELECT '9876543213', 'Priya Singh', '1985-08-22'::date, 'Female', '+91-9876543298', NOW()
-                WHERE NOT EXISTS (SELECT 1 FROM patients WHERE ""Phone"" = '9876543213')");
+            await _context.Database.ExecuteSqlRawAsync(@"
+                IF NOT EXISTS (SELECT 1 FROM patients WHERE [Phone] = '9876543211')
+                    INSERT INTO patients ([Phone], [FullName], [DateOfBirth], [Gender], [EmergencyContact], [CreatedAt])
+                    VALUES ('9876543211', 'Amit Sharma', '1990-05-15', 'Male', '+91-9876543299', GETUTCDATE())
+                    
+                IF NOT EXISTS (SELECT 1 FROM patients WHERE [Phone] = '9876543213')
+                    INSERT INTO patients ([Phone], [FullName], [DateOfBirth], [Gender], [EmergencyContact], [CreatedAt])
+                    VALUES ('9876543213', 'Priya Singh', '1985-08-22', 'Female', '+91-9876543298', GETUTCDATE())");
 
             _logger.LogInformation("✅ Patient profiles created");
 
             // Insert pharmacy profile (check if exists first)
             await _context.Database.ExecuteSqlRawAsync(@"
-                INSERT INTO pharmacies (""UserId"", ""Name"", ""Address"", ""ServiceRadiusKm"", ""DeliveryEnabled"", ""IsActive"", ""CreatedAt"")
-                SELECT u.""Id"", 'MedPlus Pharmacy', '456 Brigade Road, Bangalore, Karnataka', 5, true, true, NOW()
-                FROM users u 
-                WHERE u.""Phone"" = '9876543212'
-                AND NOT EXISTS (SELECT 1 FROM pharmacies p WHERE p.""UserId"" = u.""Id"")");
+                IF NOT EXISTS (SELECT 1 FROM pharmacies p INNER JOIN users u ON p.[UserId] = u.[Id] WHERE u.[Phone] = '9876543212')
+                BEGIN
+                    INSERT INTO pharmacies ([UserId], [Name], [Address], [ServiceRadiusKm], [DeliveryEnabled], [IsActive], [CreatedAt])
+                    SELECT u.[Id], 'MedPlus Pharmacy', '456 Brigade Road, Bangalore, Karnataka', 5, 1, 1, GETUTCDATE()
+                    FROM users u 
+                    WHERE u.[Phone] = '9876543212'
+                END");
 
             _logger.LogInformation("✅ Pharmacy profile created");
 
