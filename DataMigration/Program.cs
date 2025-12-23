@@ -50,13 +50,13 @@ namespace DataMigration
                 new { Name = "users", HasGeo = false, GeoColumns = Array.Empty<string>(), HasArray = false, ArrayColumns = Array.Empty<string>() },
                 new { Name = "doctors", HasGeo = true, GeoColumns = new[] { "clinic_location" }, HasArray = false, ArrayColumns = Array.Empty<string>() },
                 new { Name = "patients", HasGeo = true, GeoColumns = new[] { "location" }, HasArray = false, ArrayColumns = Array.Empty<string>() },
-                new { Name = "consultations", HasGeo = false, GeoColumns = Array.Empty<string>(), HasArray = true, ArrayColumns = new[] { "summary_tags" } },
-                new { Name = "prescriptions", HasGeo = false, GeoColumns = Array.Empty<string>(), HasArray = false, ArrayColumns = Array.Empty<string>() },
                 new { Name = "pharmacies", HasGeo = true, GeoColumns = new[] { "location" }, HasArray = false, ArrayColumns = Array.Empty<string>() },
                 new { Name = "labs", HasGeo = true, GeoColumns = new[] { "location" }, HasArray = true, ArrayColumns = new[] { "services_offered" } },
+                new { Name = "delivery_agents", HasGeo = true, GeoColumns = new[] { "current_location" }, HasArray = false, ArrayColumns = Array.Empty<string>() },
+                new { Name = "consultations", HasGeo = false, GeoColumns = Array.Empty<string>(), HasArray = true, ArrayColumns = new[] { "summary_tags" } },
+                new { Name = "prescriptions", HasGeo = false, GeoColumns = Array.Empty<string>(), HasArray = false, ArrayColumns = Array.Empty<string>() },
                 new { Name = "lab_results", HasGeo = false, GeoColumns = Array.Empty<string>(), HasArray = false, ArrayColumns = Array.Empty<string>() },
                 new { Name = "data_access_grants", HasGeo = false, GeoColumns = Array.Empty<string>(), HasArray = false, ArrayColumns = Array.Empty<string>() },
-                new { Name = "delivery_agents", HasGeo = true, GeoColumns = new[] { "current_location" }, HasArray = false, ArrayColumns = Array.Empty<string>() },
                 new { Name = "deliveries", HasGeo = true, GeoColumns = new[] { "delivery_location" }, HasArray = false, ArrayColumns = Array.Empty<string>() }
             };
 
