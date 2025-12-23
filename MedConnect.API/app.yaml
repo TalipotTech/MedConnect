@@ -26,7 +26,7 @@ env_variables:
   Database__InstanceConnectionName: "booming-being-472504-s5:us-central1:medconnect-sqlserver-db"
   Database__DatabaseName: "medconnect"
   Database__Username: "sqlserver"
-  Database__Password: "DevServer@123"
+  Database__Password: "Talipot@123"
   Database__ServiceAccount: "p550096046990-n2f9c9@gcp-sa-cloud-sql.iam.gserviceaccount.com"
   ConnectionStrings__MongoDB: "mongodb+srv://medconnect_mongodb_user:Talipot%40123@m0.is272vl.mongodb.net/medconnect?retryWrites=true&w=majority&tls=true&tlsAllowInvalidCertificates=true"
 

@@ -12,7 +12,7 @@ param(
     [string]$Username = "sqlserver",
     
     [Parameter(Mandatory=$false)]
-    [string]$Password = "DevServer@123"
+    [string]$Password = "Talipot@123"
 )
 
 Write-Host "===========================================" -ForegroundColor Cyan
