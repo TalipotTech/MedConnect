@@ -18,6 +18,7 @@ beta_settings:
 
 env_variables:
   ASPNETCORE_ENVIRONMENT: "Production"
+  DB_INSTANCE_CONNECTION_NAME: "booming-being-472504-s5:us-central1:medconnect-sqlserver-db"
   GCP__ProjectId: "booming-being-472504-s5"
   GCP__Location: "us-central1"
   GCP__UseApplicationDefaultCredentials: "true"
@@ -29,6 +30,11 @@ env_variables:
   Database__Password: "Talipot@123"
   Database__ServiceAccount: "p550096046990-n2f9c9@gcp-sa-cloud-sql.iam.gserviceaccount.com"
   ConnectionStrings__MongoDB: "mongodb+srv://medconnect_mongodb_user:Talipot%40123@m0.is272vl.mongodb.net/medconnect?retryWrites=true&w=majority&tls=true&tlsAllowInvalidCertificates=true"
+  Jwt__SecretKey: "medconnect-jwt-production-secret-key-2024-change-in-production-at-least-32-chars"
+  Jwt__Issuer: "MedConnect.API"
+  Jwt__Audience: "MedConnect.Mobile"
+  Jwt__AccessTokenExpirationMinutes: "30"
+  Jwt__RefreshTokenExpirationDays: "7"
 
 liveness_check:
   path: "/health"

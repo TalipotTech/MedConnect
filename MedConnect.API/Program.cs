@@ -30,7 +30,7 @@ builder.Services.AddDbContext<MedConnectDbContext>(options =>
 {
     var connectionString = builder.Configuration.GetConnectionString("SqlServer");
     
-    // For GCP Cloud SQL, use Unix socket connection in production
+    // For GCP Cloud SQL, use TCP connection through Cloud SQL Proxy in production
     if (builder.Environment.IsProduction())
     {
         var instanceConnectionName = builder.Configuration["Database:InstanceConnectionName"];
@@ -38,7 +38,8 @@ builder.Services.AddDbContext<MedConnectDbContext>(options =>
         var username = builder.Configuration["Database:Username"];
         var password = builder.Configuration["Database:Password"];
         
-        connectionString = $"Data Source=/cloudsql/{instanceConnectionName};Initial Catalog={databaseName};User ID={username};Password={password};TrustServerCertificate=true;Encrypt=true;";
+        // SQL Server on Cloud SQL uses TCP through Cloud SQL Proxy (localhost:1433)
+        connectionString = $"Server=localhost,1433;Database={databaseName};User Id={username};Password={password};TrustServerCertificate=true;Encrypt=true;";
     }
     
     options.UseSqlServer(connectionString, o => o.UseNetTopologySuite());
