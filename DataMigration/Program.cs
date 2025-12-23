@@ -184,9 +184,11 @@ namespace DataMigration
                             var columnList = string.Join(", ", sqlColumns.Select(c => $"[{c}]"));
                             var paramList = new List<string>();
 
-                            foreach (var sqlCol in sqlColumns)
+                            for (int i = 0; i < sqlColumns.Count; i++)
                             {
-                                var col = columns[sqlColumns.IndexOf(sqlCol)];
+                                var sqlCol = sqlColumns[i];
+                                var col = columns[i];
+                                
                                 if (table.HasGeo && table.GeoColumns.Contains(col) && values[sqlCol] != DBNull.Value)
                                 {
                                     paramList.Add($"geography::STGeomFromText(@{sqlCol}, 4326)");
