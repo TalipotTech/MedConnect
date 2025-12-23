@@ -27,7 +27,7 @@ Open a terminal and run:
 Or manually:
 
 ```powershell
-.\cloud-sql-proxy.exe --port 1433 booming-being-472504-s5:us-central1:medconnect-sqlserver-db
+.\cloud-sql-proxy.exe --port 1434 booming-being-472504-s5:us-central1:medconnect-sqlserver-db
 ```
 
 **Keep this terminal running!**
@@ -75,7 +75,7 @@ flutter run
 ## Connection Details
 
 ### Local Development
-- **Server**: 127.0.0.1,1433 (via Cloud SQL Proxy)
+- **Server**: 127.0.0.1,1434 (via Cloud SQL Proxy)
 - **Database**: medconnect
 - **Username**: sqlserver
 - **Password**: DevServer@123

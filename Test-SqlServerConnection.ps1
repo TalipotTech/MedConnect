@@ -3,7 +3,7 @@
 
 param(
     [Parameter(Mandatory=$false)]
-    [string]$Server = "127.0.0.1,1433",
+    [string]$Server = "127.0.0.1,1434",
     
     [Parameter(Mandatory=$false)]
     [string]$Database = "medconnect",

@@ -3,7 +3,7 @@
 
 param(
     [Parameter(Mandatory=$false)]
-    [int]$Port = 1433,
+    [int]$Port = 1434,
     
     [Parameter(Mandatory=$false)]
     [string]$InstanceName = "booming-being-472504-s5:us-central1:medconnect-sqlserver-db"

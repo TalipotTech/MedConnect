@@ -39,7 +39,7 @@ This guide documents the migration from PostgreSQL to Microsoft SQL Server for t
 #### Development (appsettings.json)
 ```json
 "ConnectionStrings": {
-  "SqlServer": "Server=127.0.0.1,1433;Database=medconnect;User Id=sqlserver;Password=DevServer@123;TrustServerCertificate=true;Encrypt=true;"
+  "SqlServer": "Server=127.0.0.1,1434;Database=medconnect;User Id=sqlserver;Password=DevServer@123;TrustServerCertificate=true;Encrypt=true;"
 }
 ```
 
@@ -127,7 +127,7 @@ env_variables:
 ### Starting the SQL Server Proxy
 
 ```powershell
-.\cloud-sql-proxy.exe --port 1433 booming-being-472504-s5:us-central1:medconnect-sqlserver-db
+.\cloud-sql-proxy.exe --port 1434 booming-being-472504-s5:us-central1:medconnect-sqlserver-db
 ```
 
 ### Running Migrations
