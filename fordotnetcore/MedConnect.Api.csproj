@@ -27,8 +27,8 @@
     <!-- MongoDB -->
     <PackageReference Include="MongoDB.Driver" Version="2.28.0" />
     
-    <!-- Google Gemini AI (Official SDK) -->
-    <PackageReference Include="Google.GenAI" Version="1.0.0" />
+    <!-- Google Cloud AI Platform (Vertex AI) -->
+    <PackageReference Include="Google.Cloud.AIPlatform.V1" Version="2.29.0" />
     
     <!-- Authentication & Security -->
     <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="8.0.11" />

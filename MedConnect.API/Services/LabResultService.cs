@@ -101,6 +101,20 @@ public class LabResultService : ILabResultService
             .Find(d => d.Id == labResult.MongoDocumentId)
             .FirstOrDefaultAsync();
         
+        // Generate signed URL for the image (valid for 60 minutes)
+        var imageUrl = labResult.OriginalImageUrl;
+        if (!string.IsNullOrEmpty(imageUrl))
+        {
+            try
+            {
+                imageUrl = _storageService.GetSignedUrl(imageUrl, 60);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Failed to generate signed URL for lab result image, using original URL");
+            }
+        }
+        
         return new LabResultDetailDto
         {
             Id = labResult.Id,
@@ -108,7 +122,7 @@ public class LabResultService : ILabResultService
             PatientName = labResult.Patient.FullName,
             LabId = labResult.LabId,
             LabName = labResult.Lab?.Name,
-            ImageUrl = labResult.OriginalImageUrl,
+            ImageUrl = imageUrl,
             ResultType = labResult.ResultType,
             OcrConfidence = labResult.OcrConfidence,
             TestDate = labResult.TestDate,

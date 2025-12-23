@@ -38,9 +38,9 @@ public class Doctor
     public string? ClinicAddress { get; set; }
     
     /// <summary>
-    /// PostGIS Point for geolocation queries
+    /// SQL Server Geography type for geolocation queries
     /// </summary>
-    [Column(TypeName = "geography(Point, 4326)")]
+    [Column(TypeName = "geography")]
     public Point? ClinicLocation { get; set; }
     
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;

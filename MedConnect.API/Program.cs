@@ -25,11 +25,23 @@ builder.Host.UseSerilog();
 // DATABASE CONFIGURATION
 // ============================================================================
 
-// PostgreSQL with PostGIS (Entity Framework Core)
+// SQL Server with Spatial Support (Entity Framework Core)
 builder.Services.AddDbContext<MedConnectDbContext>(options =>
 {
-    var connectionString = builder.Configuration.GetConnectionString("PostgreSQL");
-    options.UseNpgsql(connectionString, o => o.UseNetTopologySuite());
+    var connectionString = builder.Configuration.GetConnectionString("SqlServer");
+    
+    // For GCP Cloud SQL, use Unix socket connection in production
+    if (builder.Environment.IsProduction())
+    {
+        var instanceConnectionName = builder.Configuration["Database:InstanceConnectionName"];
+        var databaseName = builder.Configuration["Database:DatabaseName"];
+        var username = builder.Configuration["Database:Username"];
+        var password = builder.Configuration["Database:Password"];
+        
+        connectionString = $"Data Source=/cloudsql/{instanceConnectionName};Initial Catalog={databaseName};User ID={username};Password={password};TrustServerCertificate=true;Encrypt=true;";
+    }
+    
+    options.UseSqlServer(connectionString, o => o.UseNetTopologySuite());
 });
 
 // MongoDB with TLS configuration
