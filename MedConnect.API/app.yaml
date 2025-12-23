@@ -14,7 +14,7 @@ automatic_scaling:
     target_utilization: 0.8
 
 beta_settings:
-  cloud_sql_instances: "booming-being-472504-s5:asia-south1:medconnect-postgres"
+  cloud_sql_instances: "booming-being-472504-s5:us-central1:medconnect-sqlserver-db"
 
 env_variables:
   ASPNETCORE_ENVIRONMENT: "Production"
@@ -22,7 +22,12 @@ env_variables:
   GCP__Location: "us-central1"
   GCP__UseApplicationDefaultCredentials: "true"
   VertexAI__Model: "gemini-2.5-flash"
-  ConnectionStrings__PostgreSQL: "Host=/cloudsql/booming-being-472504-s5:asia-south1:medconnect-postgres;Database=medconnect;Username=medconnect_user;Password=DevUser@123;Include Error Detail=true"
+  Database__Provider: "SqlServer"
+  Database__InstanceConnectionName: "booming-being-472504-s5:us-central1:medconnect-sqlserver-db"
+  Database__DatabaseName: "medconnect"
+  Database__Username: "sqlserver"
+  Database__Password: "Talipot@123"
+  Database__ServiceAccount: "p550096046990-n2f9c9@gcp-sa-cloud-sql.iam.gserviceaccount.com"
   ConnectionStrings__MongoDB: "mongodb+srv://medconnect_mongodb_user:Talipot%40123@m0.is272vl.mongodb.net/medconnect?retryWrites=true&w=majority&tls=true&tlsAllowInvalidCertificates=true"
 
 liveness_check:

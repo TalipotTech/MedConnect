@@ -149,23 +149,34 @@ public class CloudStorageService : ICloudStorageService
             var fileName = ExtractFileNameFromUrl(imageUrl);
             _logger.LogInformation("Generating signed URL for file: {FileName}", fileName);
             
-            var keyPath = _configuration["GCP:ServiceAccountKeyPath"] ?? "medconnect-sa-key.json";
-            _logger.LogInformation("Using service account key path: {KeyPath}", keyPath);
+            UrlSigner urlSigner;
             
-            // Use absolute path if it's a relative path
-            if (!Path.IsPathRooted(keyPath))
+            // Try to use service account key file if available (local development)
+            var keyPath = _configuration["GCP:ServiceAccountKeyPath"];
+            if (!string.IsNullOrEmpty(keyPath))
             {
-                keyPath = Path.Combine(Directory.GetCurrentDirectory(), keyPath);
-                _logger.LogInformation("Resolved to absolute path: {KeyPath}", keyPath);
+                if (!Path.IsPathRooted(keyPath))
+                {
+                    keyPath = Path.Combine(Directory.GetCurrentDirectory(), keyPath);
+                }
+                
+                if (File.Exists(keyPath))
+                {
+                    _logger.LogInformation("Using service account key from file: {KeyPath}", keyPath);
+                    urlSigner = UrlSigner.FromCredentialFile(keyPath);
+                }
+                else
+                {
+                    _logger.LogWarning("Service account key file not found at: {KeyPath}, using Application Default Credentials", keyPath);
+                    urlSigner = UrlSigner.FromCredential(Google.Apis.Auth.OAuth2.GoogleCredential.GetApplicationDefault());
+                }
             }
-            
-            if (!File.Exists(keyPath))
+            else
             {
-                _logger.LogError("Service account key file not found at: {KeyPath}", keyPath);
-                throw new FileNotFoundException($"Service account key not found: {keyPath}");
+                // Use Application Default Credentials (works in App Engine)
+                _logger.LogInformation("Using Application Default Credentials for signed URL");
+                urlSigner = UrlSigner.FromCredential(Google.Apis.Auth.OAuth2.GoogleCredential.GetApplicationDefault());
             }
-            
-            var urlSigner = UrlSigner.FromServiceAccountPath(keyPath);
             
             var signedUrl = urlSigner.Sign(
                 _bucketName,

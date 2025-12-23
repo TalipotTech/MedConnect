@@ -1,5 +1,6 @@
 using MedConnect.API.Models;
 using Microsoft.EntityFrameworkCore;
+using System.Text.Json;
 
 namespace MedConnect.API.Data;
 
@@ -27,15 +28,15 @@ public class MedConnectDbContext : DbContext
     {
         base.OnModelCreating(modelBuilder);
         
-        // Enable PostGIS extension for geospatial queries
-        modelBuilder.HasPostgresExtension("postgis");
+        // SQL Server supports spatial types natively through NetTopologySuite
+        // No need for extensions like PostGIS
         
         // User Configuration
         modelBuilder.Entity<User>(entity =>
         {
             entity.ToTable("users");
             entity.HasKey(e => e.Id);
-            entity.Property(e => e.Id).UseIdentityAlwaysColumn();
+            entity.Property(e => e.Id).ValueGeneratedOnAdd();
             
             entity.HasIndex(e => e.Phone).IsUnique();
             entity.HasIndex(e => e.Email).IsUnique();
@@ -50,7 +51,7 @@ public class MedConnectDbContext : DbContext
         {
             entity.ToTable("doctors");
             entity.HasKey(e => e.Id);
-            entity.Property(e => e.Id).UseIdentityAlwaysColumn();
+            entity.Property(e => e.Id).ValueGeneratedOnAdd();
             
             entity.HasIndex(e => e.LicenseNumber).IsUnique();
             
@@ -60,7 +61,7 @@ public class MedConnectDbContext : DbContext
                 .OnDelete(DeleteBehavior.Restrict);
             
             entity.Property(e => e.ClinicLocation)
-                .HasColumnType("geography(Point, 4326)");
+                .HasColumnType("geography");
         });
         
         // Patient Configuration
@@ -68,7 +69,7 @@ public class MedConnectDbContext : DbContext
         {
             entity.ToTable("patients");
             entity.HasKey(e => e.Id);
-            entity.Property(e => e.Id).UseIdentityAlwaysColumn();
+            entity.Property(e => e.Id).ValueGeneratedOnAdd();
             
             entity.HasIndex(e => e.Phone);
             
@@ -78,7 +79,7 @@ public class MedConnectDbContext : DbContext
                 .OnDelete(DeleteBehavior.SetNull);
             
             entity.Property(e => e.Location)
-                .HasColumnType("geography(Point, 4326)");
+                .HasColumnType("geography");
         });
         
         // Consultation Configuration
@@ -86,7 +87,7 @@ public class MedConnectDbContext : DbContext
         {
             entity.ToTable("consultations");
             entity.HasKey(e => e.Id);
-            entity.Property(e => e.Id).UseIdentityAlwaysColumn();
+            entity.Property(e => e.Id).ValueGeneratedOnAdd();
             
             entity.HasIndex(e => new { e.PatientId, e.CreatedAt })
                 .IsDescending(false, true);
@@ -104,8 +105,13 @@ public class MedConnectDbContext : DbContext
                 .HasForeignKey(e => e.PatientId)
                 .OnDelete(DeleteBehavior.Restrict);
             
+            // SQL Server doesn't have native array types, store as JSON string with value converter
             entity.Property(e => e.SummaryTags)
-                .HasColumnType("text[]");
+                .HasColumnType("nvarchar(max)")
+                .HasConversion(
+                    v => JsonSerializer.Serialize(v, (JsonSerializerOptions)null),
+                    v => JsonSerializer.Deserialize<string[]>(v, (JsonSerializerOptions)null) ?? Array.Empty<string>()
+                );
         });
         
         // Prescription Configuration
@@ -113,7 +119,7 @@ public class MedConnectDbContext : DbContext
         {
             entity.ToTable("prescriptions");
             entity.HasKey(e => e.Id);
-            entity.Property(e => e.Id).UseIdentityAlwaysColumn();
+            entity.Property(e => e.Id).ValueGeneratedOnAdd();
             
             entity.HasIndex(e => e.Status);
             entity.HasIndex(e => e.ConsultationId); // Non-unique index
@@ -138,7 +144,7 @@ public class MedConnectDbContext : DbContext
         {
             entity.ToTable("pharmacies");
             entity.HasKey(e => e.Id);
-            entity.Property(e => e.Id).UseIdentityAlwaysColumn();
+            entity.Property(e => e.Id).ValueGeneratedOnAdd();
             
             entity.HasOne(e => e.User)
                 .WithOne()
@@ -146,7 +152,7 @@ public class MedConnectDbContext : DbContext
                 .OnDelete(DeleteBehavior.Restrict);
             
             entity.Property(e => e.Location)
-                .HasColumnType("geography(Point, 4326)");
+                .HasColumnType("geography");
         });
         
         // Lab Configuration
@@ -154,7 +160,7 @@ public class MedConnectDbContext : DbContext
         {
             entity.ToTable("labs");
             entity.HasKey(e => e.Id);
-            entity.Property(e => e.Id).UseIdentityAlwaysColumn();
+            entity.Property(e => e.Id).ValueGeneratedOnAdd();
             
             entity.HasOne(e => e.User)
                 .WithOne()
@@ -162,10 +168,15 @@ public class MedConnectDbContext : DbContext
                 .OnDelete(DeleteBehavior.Restrict);
             
             entity.Property(e => e.Location)
-                .HasColumnType("geography(Point, 4326)");
+                .HasColumnType("geography");
             
+            // SQL Server doesn't have native array types, store as JSON string with value converter
             entity.Property(e => e.ServicesOffered)
-                .HasColumnType("text[]");
+                .HasColumnType("nvarchar(max)")
+                .HasConversion(
+                    v => JsonSerializer.Serialize(v, (JsonSerializerOptions)null),
+                    v => JsonSerializer.Deserialize<string[]>(v, (JsonSerializerOptions)null) ?? Array.Empty<string>()
+                );
         });
         
         // Lab Result Configuration
@@ -173,7 +184,7 @@ public class MedConnectDbContext : DbContext
         {
             entity.ToTable("lab_results");
             entity.HasKey(e => e.Id);
-            entity.Property(e => e.Id).UseIdentityAlwaysColumn();
+            entity.Property(e => e.Id).ValueGeneratedOnAdd();
             
             entity.HasIndex(e => new { e.PatientId, e.CreatedAt })
                 .IsDescending(false, true);
@@ -194,7 +205,7 @@ public class MedConnectDbContext : DbContext
         {
             entity.ToTable("data_access_grants");
             entity.HasKey(e => e.Id);
-            entity.Property(e => e.Id).UseIdentityAlwaysColumn();
+            entity.Property(e => e.Id).ValueGeneratedOnAdd();
             
             entity.Property(e => e.Status)
                 .HasConversion<string>()
@@ -216,7 +227,7 @@ public class MedConnectDbContext : DbContext
         {
             entity.ToTable("delivery_agents");
             entity.HasKey(e => e.Id);
-            entity.Property(e => e.Id).UseIdentityAlwaysColumn();
+            entity.Property(e => e.Id).ValueGeneratedOnAdd();
             
             entity.HasOne(e => e.User)
                 .WithOne()
@@ -224,7 +235,7 @@ public class MedConnectDbContext : DbContext
                 .OnDelete(DeleteBehavior.Restrict);
             
             entity.Property(e => e.CurrentLocation)
-                .HasColumnType("geography(Point, 4326)");
+                .HasColumnType("geography");
         });
         
         // Delivery Configuration
@@ -232,7 +243,7 @@ public class MedConnectDbContext : DbContext
         {
             entity.ToTable("deliveries");
             entity.HasKey(e => e.Id);
-            entity.Property(e => e.Id).UseIdentityAlwaysColumn();
+            entity.Property(e => e.Id).ValueGeneratedOnAdd();
             
             entity.HasIndex(e => e.Status);
             
@@ -263,7 +274,7 @@ public class MedConnectDbContext : DbContext
                 .OnDelete(DeleteBehavior.SetNull);
             
             entity.Property(e => e.DeliveryLocation)
-                .HasColumnType("geography(Point, 4326)");
+                .HasColumnType("geography");
         });
     }
     

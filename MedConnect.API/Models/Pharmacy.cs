@@ -26,7 +26,7 @@ public class Pharmacy
     [MaxLength(500)]
     public string? Address { get; set; }
     
-    [Column(TypeName = "geography(Point, 4326)")]
+    [Column(TypeName = "geography")]
     public Point? Location { get; set; }
     
     public int ServiceRadiusKm { get; set; } = 5;

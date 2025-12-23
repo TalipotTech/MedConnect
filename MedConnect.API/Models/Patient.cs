@@ -41,7 +41,7 @@ public class Patient
     [MaxLength(15)]
     public string? EmergencyContact { get; set; }
     
-    [Column(TypeName = "geography(Point, 4326)")]
+    [Column(TypeName = "geography")]
     public Point? Location { get; set; }
     
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;

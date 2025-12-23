@@ -85,7 +85,7 @@ public class DeliveryAgent
     [MaxLength(20)]
     public string? VehicleNumber { get; set; }
     
-    [Column(TypeName = "geography(Point, 4326)")]
+    [Column(TypeName = "geography")]
     public Point? CurrentLocation { get; set; }
     
     public bool IsAvailable { get; set; } = true;
@@ -123,7 +123,7 @@ public class Delivery
     
     public DeliveryStatus Status { get; set; } = DeliveryStatus.Pending;
     
-    [Column(TypeName = "geography(Point, 4326)")]
+    [Column(TypeName = "geography")]
     public Point? DeliveryLocation { get; set; }
     
     [MaxLength(500)]

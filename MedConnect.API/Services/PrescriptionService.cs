@@ -98,6 +98,20 @@ public class PrescriptionService : IPrescriptionService
             .Find(d => d.Id == prescription.MongoDocumentId)
             .FirstOrDefaultAsync();
         
+        // Generate signed URL for the image (valid for 60 minutes)
+        var imageUrl = mongoDoc?.ImageUrl ?? "";
+        if (!string.IsNullOrEmpty(imageUrl))
+        {
+            try
+            {
+                imageUrl = _storageService.GetSignedUrl(imageUrl, 60);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Failed to generate signed URL for prescription image, using original URL");
+            }
+        }
+        
         return new PrescriptionDetailDto
         {
             Id = prescription.Id,
@@ -106,7 +120,7 @@ public class PrescriptionService : IPrescriptionService
             PatientName = prescription.Consultation.Patient.FullName,
             DoctorId = prescription.DoctorId,
             DoctorName = prescription.Consultation.Doctor.FullName,
-            ImageUrl = mongoDoc?.ImageUrl ?? "",
+            ImageUrl = imageUrl,
             Status = prescription.Status.ToString(),
             CreatedAt = prescription.CreatedAt,
             ExtractedData = mongoDoc?.ExtractedData
