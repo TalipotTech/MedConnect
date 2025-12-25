@@ -62,10 +62,10 @@ public class DatabaseSeeder
 
             // Insert pharmacy profile (check if exists first)
             await _context.Database.ExecuteSqlRawAsync(@"
-                IF NOT EXISTS (SELECT 1 FROM pharmacies p INNER JOIN users u ON p.[UserId] = u.[Id] WHERE u.[Phone] = '9876543212')
+                IF NOT EXISTS (SELECT 1 FROM providers p INNER JOIN users u ON p.[UserId] = u.[Id] WHERE u.[Phone] = '9876543212')
                 BEGIN
-                    INSERT INTO pharmacies ([UserId], [Name], [Address], [ServiceRadiusKm], [DeliveryEnabled], [IsActive], [CreatedAt])
-                    SELECT u.[Id], 'MedPlus Pharmacy', '456 Brigade Road, Bangalore, Karnataka', 5, 1, 1, GETUTCDATE()
+                    INSERT INTO providers ([UserId], [BusinessName],[BusinessType], [Address], [ServiceRadiusKm], [DeliveryEnabled], [IsActive], [CreatedAt])
+                    SELECT u.[Id], 'MedPlus Pharmacy', 'Pharmacy', '456 Brigade Road, Bangalore, Karnataka', 5, 1, 1, GETUTCDATE()
                     FROM users u 
                     WHERE u.[Phone] = '9876543212'
                 END");

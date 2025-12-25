@@ -14,17 +14,21 @@ public class Prescription
     [DatabaseGenerated(DatabaseGeneratedOption.Identity)]
     public long Id { get; set; }
     
-    [Required]
-    public long ConsultationId { get; set; }
+    /// <summary>
+    /// Consultation ID - nullable for provider scans without consultation
+    /// </summary>
+    public long? ConsultationId { get; set; }
     
     [ForeignKey(nameof(ConsultationId))]
-    public Consultation Consultation { get; set; } = null!;
+    public Consultation? Consultation { get; set; }
     
     [Required]
     public long PatientId { get; set; }
     
-    [Required]
-    public long DoctorId { get; set; }
+    /// <summary>
+    /// Doctor ID - nullable for provider scans without doctor information initially
+    /// </summary>
+    public long? DoctorId { get; set; }
     
     /// <summary>
     /// MongoDB ObjectId for detailed prescription data

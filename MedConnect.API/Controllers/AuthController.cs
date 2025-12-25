@@ -182,7 +182,7 @@ public class AuthController : ControllerBase
             }
             else if (user.Role == Models.UserRole.Pharmacy)
             {
-                var pharmacy = await _context.Pharmacies.FirstOrDefaultAsync(p => p.UserId == user.Id);
+                var pharmacy = await _context.Providers.FirstOrDefaultAsync(p => p.UserId == user.Id);
                 profileId = pharmacy?.Id;
             }
             

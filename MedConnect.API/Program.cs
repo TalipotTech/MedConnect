@@ -42,7 +42,20 @@ builder.Services.AddDbContext<MedConnectDbContext>(options =>
         connectionString = $"Server=localhost,1433;Database={databaseName};User Id={username};Password={password};TrustServerCertificate=true;Encrypt=true;";
     }
     
-    options.UseSqlServer(connectionString, o => o.UseNetTopologySuite());
+    options.UseSqlServer(connectionString, sqlOptions =>
+    {
+        sqlOptions.UseNetTopologySuite();
+        
+        // Enable retry on transient failures (network issues, timeouts, etc.)
+        sqlOptions.EnableRetryOnFailure(
+            maxRetryCount: 5,
+            maxRetryDelay: TimeSpan.FromSeconds(30),
+            errorNumbersToAdd: null
+        );
+        
+        // Command timeout (seconds) - useful for migrations and long-running queries
+        sqlOptions.CommandTimeout(180);
+    });
 });
 
 // MongoDB with TLS configuration
@@ -156,6 +169,11 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
 builder.Services.AddAuthorization();
 
 // ============================================================================
+// HTTP CLIENT FACTORY
+// ============================================================================
+builder.Services.AddHttpClient();
+
+// ============================================================================
 // API CONFIGURATION
 // ============================================================================
 builder.Services.AddControllers();
@@ -247,6 +265,37 @@ builder.Services.AddCors(options =>
 
 // Health Checks
 builder.Services.AddHealthChecks();
+
+// ============================================================================
+// REPOSITORY & SERVICE REGISTRATION (Dapper + Custom Services)
+// ============================================================================
+
+// Repositories (Dapper-based)
+builder.Services.AddScoped<MedConnect.API.Repositories.IProviderRepository, MedConnect.API.Repositories.ProviderRepository>();
+builder.Services.AddScoped<MedConnect.API.Repositories.IOtpRepository, MedConnect.API.Repositories.OtpRepository>();
+builder.Services.AddScoped<MedConnect.API.Repositories.IPrescriptionRefRepository, MedConnect.API.Repositories.PrescriptionRefRepository>();
+builder.Services.AddScoped<MedConnect.API.Repositories.IAuditLogRepository, MedConnect.API.Repositories.AuditLogRepository>();
+
+// AI Services
+builder.Services.AddSingleton<MedConnect.API.Services.IClaudeAiService, MedConnect.API.Services.ClaudeAiService>();
+
+// Prescription & Medicine Services
+builder.Services.AddScoped<MedConnect.API.Services.IMedicineInfoService, MedConnect.API.Services.MedicineInfoService>();
+builder.Services.AddScoped<MedConnect.API.Services.IPrescriptionScanService, MedConnect.API.Services.PrescriptionScanService>();
+builder.Services.AddScoped<MedConnect.API.Services.IAiChatService, MedConnect.API.Services.AiChatService>();
+
+// AI Medicine & Health Analysis Services
+builder.Services.AddScoped<MedConnect.API.Services.IMedicineAnalysisService, MedConnect.API.Services.MedicineAnalysisService>();
+builder.Services.AddScoped<MedConnect.API.Services.IHealthAnalysisService, MedConnect.API.Services.HealthAnalysisService>();
+
+// OTP Service
+builder.Services.AddScoped<MedConnect.API.Services.IOtpService, MedConnect.API.Services.OtpService>();
+
+Log.Information("All repositories and services registered successfully");
+
+// ============================================================================
+// APPLICATION BUILD
+// ============================================================================
 
 var app = builder.Build();
 

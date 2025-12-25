@@ -26,6 +26,7 @@ dependencies:
   dio: ^5.4.0
   retrofit: ^4.0.3
   json_annotation: ^4.8.1
+  http: ^1.1.0
   
   # Storage
   shared_preferences: ^2.2.2

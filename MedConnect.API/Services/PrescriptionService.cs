@@ -115,11 +115,11 @@ public class PrescriptionService : IPrescriptionService
         return new PrescriptionDetailDto
         {
             Id = prescription.Id,
-            ConsultationId = prescription.ConsultationId,
+            ConsultationId = prescription.ConsultationId ?? 0,
             PatientId = prescription.PatientId,
-            PatientName = prescription.Consultation.Patient.FullName,
-            DoctorId = prescription.DoctorId,
-            DoctorName = prescription.Consultation.Doctor.FullName,
+            PatientName = prescription.Consultation?.Patient.FullName ?? "Unknown",
+            DoctorId = prescription.DoctorId ?? 0,
+            DoctorName = prescription.Consultation?.Doctor.FullName ?? "Unknown",
             ImageUrl = imageUrl,
             Status = prescription.Status.ToString(),
             CreatedAt = prescription.CreatedAt,

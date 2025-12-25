@@ -5,3 +5,13 @@ Confidence Scoring - Add per-field confidence scores-done
 Batch Processing - Multiple images in one request-done  
 Multi-Model Strategy - Flash for clear docs, Pro for complex handwriting-done
 Export Formats - PDF, HL7 FHIR, EHR formats-done
+
+
+The medicine information retrieved from the images will be saved  and available for search by someone later.
+    Suppose a user search for a medicine name, the app will show all the prescriptions where this medicine is prescribed along with other details like date,doctor name etc.
+    This will require a robust database schema and efficient search algorithms to ensure quick retrieval of relevant records.
+It will also list where in that location the medicine is available along with price comparison if possible.While pharmacy scan the
+prescription,that data will be saved by the app and  the app will check for availability in nearby pharmacies and show the details to the pharmacist.
+
+From pharamacies we will collect a subscription fee for this service when usage crosses a certain limit. First time it will be 
+free

@@ -102,7 +102,7 @@ public class LabParameterDto
 public class PrescriptionExtractedData
 {
     [JsonPropertyName("medicines")]
-    public List<MedicineDto> Medicines { get; set; } = new();
+    public List<MedicineOcrDto> Medicines { get; set; } = new();
     
     [JsonPropertyName("additional_instructions")]
     public string? AdditionalInstructions { get; set; }
@@ -114,7 +114,7 @@ public class PrescriptionExtractedData
     public string? FollowUp { get; set; }
 }
 
-public class MedicineDto
+public class MedicineOcrDto
 {
     [JsonPropertyName("drug_name")]
     public string? DrugName { get; set; }

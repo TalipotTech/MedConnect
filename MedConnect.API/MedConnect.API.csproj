@@ -38,6 +38,14 @@
   </ItemGroup>
 
   <!-- ========================================================================
+       DATABASE - Dapper (High-performance micro-ORM)
+       ======================================================================== -->
+  <ItemGroup>
+    <PackageReference Include="Dapper" Version="2.1.35" />
+    <PackageReference Include="Dapper.Contrib" Version="2.0.78" />
+  </ItemGroup>
+
+  <!-- ========================================================================
        IMAGE PROCESSING
        ======================================================================== -->
   <ItemGroup>
@@ -96,6 +104,20 @@
        ======================================================================== -->
   <ItemGroup>
     <PackageReference Include="System.Linq.Async" Version="6.0.1" />
+  </ItemGroup>
+
+  <!-- ========================================================================
+       AI SERVICES - Claude API
+       ======================================================================== -->
+  <ItemGroup>
+    <PackageReference Include="Anthropic.SDK" Version="1.0.2" />
+  </ItemGroup>
+
+  <!-- ========================================================================
+       SMS/OTP SERVICES
+       ======================================================================== -->
+  <ItemGroup>
+    <PackageReference Include="Twilio" Version="7.5.2" />
   </ItemGroup>
 
 </Project>

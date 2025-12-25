@@ -24,6 +24,17 @@ public class MedConnectDbContext : DbContext
     public DbSet<DeliveryAgent> DeliveryAgents => Set<DeliveryAgent>();
     public DbSet<Delivery> Deliveries => Set<Delivery>();
     
+    // New Provider-related DbSets (PRD-SuhamAI-v2.0)
+    public DbSet<Provider> Providers => Set<Provider>();
+    public DbSet<ProviderPatientLink> ProviderPatientLinks => Set<ProviderPatientLink>();
+    public DbSet<PrescriptionRef> PrescriptionRefs => Set<PrescriptionRef>();
+    public DbSet<OtpVerification> OtpVerifications => Set<OtpVerification>();
+    public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+    
+    // Provider Prescription Scanning DbSets
+    public DbSet<ProviderPrescription> ProviderPrescriptions => Set<ProviderPrescription>();
+    public DbSet<OcrJsonDocument> JsonDocuments => Set<OcrJsonDocument>();
+    
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -275,6 +286,93 @@ public class MedConnectDbContext : DbContext
             
             entity.Property(e => e.DeliveryLocation)
                 .HasColumnType("geography");
+        });
+        
+        // Provider Configuration (PRD-SuhamAI-v2.0)
+        modelBuilder.Entity<Provider>(entity =>
+        {
+            entity.ToTable("providers");
+            entity.HasKey(e => e.Id);
+            
+            entity.HasOne(e => e.User)
+                .WithOne()
+                .HasForeignKey<Provider>(e => e.UserId)
+                .OnDelete(DeleteBehavior.Restrict);
+            
+            entity.Property(e => e.Location)
+                .HasColumnType("geography");
+            
+            entity.HasIndex(e => e.BusinessType);
+            entity.HasIndex(e => e.VerificationStatus);
+            entity.HasIndex(e => new { e.City, e.BusinessType });
+        });
+        
+        // Provider-Patient Link Configuration
+        modelBuilder.Entity<ProviderPatientLink>(entity =>
+        {
+            entity.ToTable("provider_patient_links");
+            entity.HasKey(e => e.Id);
+            
+            entity.HasOne(e => e.Provider)
+                .WithMany()
+                .HasForeignKey(e => e.ProviderId)
+                .OnDelete(DeleteBehavior.Cascade);
+            
+            entity.HasOne(e => e.Patient)
+                .WithMany()
+                .HasForeignKey(e => e.PatientId)
+                .OnDelete(DeleteBehavior.Cascade);
+            
+            entity.HasIndex(e => new { e.ProviderId, e.PatientId }).IsUnique();
+        });
+        
+        // Prescription Reference Configuration
+        modelBuilder.Entity<PrescriptionRef>(entity =>
+        {
+            entity.ToTable("prescription_refs");
+            entity.HasKey(e => e.Id);
+            
+            entity.HasOne(e => e.Patient)
+                .WithMany()
+                .HasForeignKey(e => e.PatientId)
+                .OnDelete(DeleteBehavior.Cascade);
+            
+            entity.HasOne(e => e.Provider)
+                .WithMany()
+                .HasForeignKey(e => e.ProviderId)
+                .OnDelete(DeleteBehavior.SetNull);
+            
+            entity.HasOne(e => e.Doctor)
+                .WithMany()
+                .HasForeignKey(e => e.DoctorId)
+                .OnDelete(DeleteBehavior.SetNull);
+            
+            entity.HasIndex(e => e.PatientId);
+            entity.HasIndex(e => e.ProviderId);
+            entity.HasIndex(e => e.MongoDocumentId);
+            entity.HasIndex(e => e.CreatedAt).IsDescending();
+        });
+        
+        // OTP Verification Configuration
+        modelBuilder.Entity<OtpVerification>(entity =>
+        {
+            entity.ToTable("otp_verifications");
+            entity.HasKey(e => e.Id);
+            
+            entity.HasIndex(e => new { e.Phone, e.Purpose, e.IsUsed });
+            entity.HasIndex(e => e.ExpiresAt);
+        });
+        
+        // Audit Log Configuration
+        modelBuilder.Entity<AuditLog>(entity =>
+        {
+            entity.ToTable("audit_logs");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Id).ValueGeneratedOnAdd();
+            
+            entity.HasIndex(e => e.UserId);
+            entity.HasIndex(e => new { e.EntityType, e.EntityId });
+            entity.HasIndex(e => e.CreatedAt).IsDescending();
         });
     }
     

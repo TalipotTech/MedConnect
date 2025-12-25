@@ -239,7 +239,7 @@ public class PrescriptionsController : ControllerBase
     [ProducesResponseType(typeof(PrescriptionResponse), 200)]
     [ProducesResponseType(400)]
     [ProducesResponseType(404)]
-    public async Task<IActionResult> UpdateStatus(long id, [FromBody] UpdatePrescriptionStatusRequest request)
+    public async Task<IActionResult> UpdateStatus(long id, [FromBody] PrescriptionStatusUpdateRequest request)
     {
         try
         {
@@ -401,9 +401,9 @@ public class PrescriptionsController : ControllerBase
         return new PrescriptionResponse
         {
             Id = prescription.Id,
-            ConsultationId = prescription.ConsultationId,
+            ConsultationId = prescription.ConsultationId ?? 0,
             PatientId = prescription.PatientId,
-            DoctorId = prescription.DoctorId,
+            DoctorId = prescription.DoctorId ?? 0,
             MongoDocumentId = prescription.MongoDocumentId,
             Status = prescription.Status.ToString(),
             SharedWithPharmacyId = prescription.SharedWithPharmacyId,
@@ -430,7 +430,7 @@ public class PrescriptionsController : ControllerBase
 }
 
 // DTO for updating prescription status
-public class UpdatePrescriptionStatusRequest
+public class PrescriptionStatusUpdateRequest
 {
     public required string Status { get; set; }
 }
