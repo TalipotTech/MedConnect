@@ -143,6 +143,8 @@ builder.Services.AddScoped<IConsultationService, ConsultationService>();
 builder.Services.AddScoped<IPatientService, PatientService>();
 builder.Services.AddScoped<IPrescriptionService, PrescriptionService>();
 builder.Services.AddScoped<ILabResultService, LabResultService>();
+builder.Services.AddScoped<IAiDiagnosisService, GeminiDiagnosisService>();
+builder.Services.AddScoped<IDiagnosisService, DiagnosisService>();
 builder.Services.AddScoped<DatabaseSeeder>();
 
 // ============================================================================

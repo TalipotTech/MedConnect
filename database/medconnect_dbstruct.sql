@@ -6,7 +6,11 @@ CREATE TABLE dbo.JsonDocs
 	[JsonDocumentId] [nvarchar](50) NULL
 
 )
-
+ alter table [dbo].[JsonDocs] add DocFor char(10) --diag|consult|presc|lab
+  alter table [dbo].[JsonDocs] add ConsultationId bigint
+ alter table [dbo].[JsonDocs] add PatientName nvarchar(100)
+ alter table [dbo].[JsonDocs] add PhoneNo varchar(20)
+ alter table [dbo].[JsonDocs] add CreatedTime datetime default getdate()
 
 CREATE TABLE [dbo].[provider_prescriptions](
 	[Id] [bigint] IDENTITY(1,1) NOT NULL,

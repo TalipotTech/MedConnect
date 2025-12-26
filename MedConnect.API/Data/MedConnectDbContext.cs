@@ -35,6 +35,10 @@ public class MedConnectDbContext : DbContext
     public DbSet<ProviderPrescription> ProviderPrescriptions => Set<ProviderPrescription>();
     public DbSet<OcrJsonDocument> JsonDocuments => Set<OcrJsonDocument>();
     
+    // AI Diagnosis Session DbSets
+    public DbSet<DiagnosisSession> DiagnosisSessions => Set<DiagnosisSession>();
+    public DbSet<DiagnosisVersion> DiagnosisVersions => Set<DiagnosisVersion>();
+    
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);

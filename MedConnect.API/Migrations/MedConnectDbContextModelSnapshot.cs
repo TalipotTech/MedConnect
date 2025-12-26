@@ -269,6 +269,91 @@ namespace MedConnect.API.Migrations
                     b.ToTable("delivery_agents", (string)null);
                 });
 
+            modelBuilder.Entity("MedConnect.API.Models.DiagnosisSession", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<long>("ConsultationId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("CurrentVersion")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsHipaaCompliant")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("MongoDocumentId")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ConsultationId");
+
+                    b.HasIndex("CreatedAt");
+
+                    b.ToTable("DiagnosisSessions");
+                });
+
+            modelBuilder.Entity("MedConnect.API.Models.DiagnosisVersion", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<double?>("AiConfidence")
+                        .HasColumnType("float");
+
+                    b.Property<string>("AiModelUsed")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<long>("DiagnosisSessionId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("DoctorNotes")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<int>("ImageCount")
+                        .HasColumnType("int");
+
+                    b.Property<string>("MongoDocumentId")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<int>("VersionNumber")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DiagnosisSessionId", "VersionNumber");
+
+                    b.ToTable("DiagnosisVersions");
+                });
+
             modelBuilder.Entity("MedConnect.API.Models.Doctor", b =>
                 {
                     b.Property<long>("Id")
@@ -415,6 +500,16 @@ namespace MedConnect.API.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
 
+                    b.Property<long?>("ConsultationId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("CreatedTime")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("DocFor")
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
                     b.Property<string>("JsonDocumentId")
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)");
@@ -422,6 +517,14 @@ namespace MedConnect.API.Migrations
                     b.Property<string>("Log")
                         .HasColumnType("nvarchar(max)")
                         .HasColumnName("Log");
+
+                    b.Property<string>("PatientName")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("PhoneNo")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
 
                     b.HasKey("Id");
 
@@ -834,6 +937,9 @@ namespace MedConnect.API.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)");
 
+                    b.Property<int?>("ProviderId")
+                        .HasColumnType("int");
+
                     b.Property<DateTime?>("SharedAt")
                         .HasColumnType("datetime2");
 
@@ -976,6 +1082,28 @@ namespace MedConnect.API.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("MedConnect.API.Models.DiagnosisSession", b =>
+                {
+                    b.HasOne("MedConnect.API.Models.Consultation", "Consultation")
+                        .WithMany()
+                        .HasForeignKey("ConsultationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Consultation");
+                });
+
+            modelBuilder.Entity("MedConnect.API.Models.DiagnosisVersion", b =>
+                {
+                    b.HasOne("MedConnect.API.Models.DiagnosisSession", "DiagnosisSession")
+                        .WithMany("Versions")
+                        .HasForeignKey("DiagnosisSessionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("DiagnosisSession");
+                });
+
             modelBuilder.Entity("MedConnect.API.Models.Doctor", b =>
                 {
                     b.HasOne("MedConnect.API.Models.User", "User")
@@ -1112,6 +1240,11 @@ namespace MedConnect.API.Migrations
             modelBuilder.Entity("MedConnect.API.Models.Consultation", b =>
                 {
                     b.Navigation("Prescriptions");
+                });
+
+            modelBuilder.Entity("MedConnect.API.Models.DiagnosisSession", b =>
+                {
+                    b.Navigation("Versions");
                 });
 
             modelBuilder.Entity("MedConnect.API.Models.Doctor", b =>

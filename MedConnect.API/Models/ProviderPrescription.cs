@@ -70,4 +70,17 @@ public class OcrJsonDocument
     
     [MaxLength(50)]
     public string? JsonDocumentId { get; set; } // MongoDB document ID
+    
+    [MaxLength(10)]
+    public string? DocFor { get; set; } // diag|consult|presc|lab
+    
+    public long? ConsultationId { get; set; }
+    
+    [MaxLength(100)]
+    public string? PatientName { get; set; }
+    
+    [MaxLength(20)]
+    public string? PhoneNo { get; set; }
+    
+    public DateTime CreatedTime { get; set; } = DateTime.UtcNow;
 }
