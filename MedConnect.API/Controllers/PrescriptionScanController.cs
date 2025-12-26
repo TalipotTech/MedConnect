@@ -346,6 +346,35 @@ public class PrescriptionScanController : ControllerBase
     }
 
     /// <summary>
+    /// Get enhanced medicine information with comprehensive pharmaceutical data
+    /// </summary>
+    [HttpGet("medicine/{medicineName}/enhanced")]
+    [ProducesResponseType(typeof(EnhancedMedicineInfoResponse), 200)]
+    public async Task<IActionResult> GetEnhancedMedicineInfo(string medicineName, [FromQuery] int? patientAge)
+    {
+        try
+        {
+            _logger.LogInformation("Fetching enhanced medicine info for {MedicineName}", medicineName);
+
+            var medicineInfo = await _medicineService.GetEnhancedMedicineInformationAsync(medicineName, patientAge);
+
+            return Ok(new
+            {
+                success = true,
+                data = medicineInfo,
+                disclaimer = "This information is for healthcare professional reference only. " +
+                            "Verify all information before prescribing or dispensing. " +
+                            "Prices are approximate and may vary by location and time."
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error fetching enhanced medicine information");
+            return StatusCode(500, new { message = "Failed to fetch enhanced medicine information" });
+        }
+    }
+
+    /// <summary>
     /// AI chatbot for medicine queries
     /// </summary>
     [HttpPost("chat")]
