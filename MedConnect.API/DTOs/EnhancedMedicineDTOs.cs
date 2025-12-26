@@ -9,6 +9,21 @@ public class EnhancedMedicineInfoResponse
 {
     public string Name { get; set; } = "";
     
+    /// <summary>
+    /// Cache metadata - version number
+    /// </summary>
+    public int? CachedVersion { get; set; }
+    
+    /// <summary>
+    /// Cache metadata - when this version was created
+    /// </summary>
+    public DateTime? CachedAt { get; set; }
+    
+    /// <summary>
+    /// Data source (e.g., "Claude-Sonnet-4 (cached)" or "Claude-Sonnet-4 (fresh)")
+    /// </summary>
+    public string? DataSource { get; set; }
+    
     [JsonPropertyName("genericName")]
     public string? GenericName { get; set; }
     

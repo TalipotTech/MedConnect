@@ -1,34 +1,70 @@
 using MedConnect.API.DTOs;
 using MedConnect.API.Models.MongoDB;
+using MedConnect.API.Repositories;
+using MongoDB.Bson;
+using System.Text.Json;
 
 namespace MedConnect.API.Services;
 
 public interface IMedicineInfoService
 {
-    Task<MedicineInfoResponse> GetMedicineInformationAsync(string medicineName, int? patientAge = null);
-    Task<EnhancedMedicineInfoResponse> GetEnhancedMedicineInformationAsync(string medicineName, int? patientAge = null);
+    Task<MedicineInfoResponse> GetMedicineInformationAsync(string medicineName, int? patientAge = null, bool forceRefresh = false);
+    Task<EnhancedMedicineInfoResponse> GetEnhancedMedicineInformationAsync(string medicineName, int? patientAge = null, bool forceRefresh = false);
     Task<List<MedicineDocument>> EnrichMedicinesAsync(List<MedicineDocument> medicines, int? patientAge = null);
+    Task<List<EnhancedMedicineCache>> GetMedicineVersionHistoryAsync(string medicineName);
+    Task<Dictionary<string, object>> CompareMedicineVersionsAsync(string versionId1, string versionId2);
 }
 
 public class MedicineInfoService : IMedicineInfoService
 {
     private readonly IClaudeAiService _claudeService;
+    private readonly IEnhancedMedicineCacheRepository _enhancedCacheRepository;
+    private readonly IBasicMedicineCacheRepository _basicCacheRepository;
     private readonly ILogger<MedicineInfoService> _logger;
 
     public MedicineInfoService(
         IClaudeAiService claudeService,
+        IEnhancedMedicineCacheRepository enhancedCacheRepository,
+        IBasicMedicineCacheRepository basicCacheRepository,
         ILogger<MedicineInfoService> logger)
     {
         _claudeService = claudeService;
+        _enhancedCacheRepository = enhancedCacheRepository;
+        _basicCacheRepository = basicCacheRepository;
         _logger = logger;
     }
 
-    public async Task<MedicineInfoResponse> GetMedicineInformationAsync(string medicineName, int? patientAge = null)
+    public async Task<MedicineInfoResponse> GetMedicineInformationAsync(string medicineName, int? patientAge = null, bool forceRefresh = false)
     {
         try
         {
-            _logger.LogInformation("Fetching medicine information for {MedicineName}", medicineName);
+            _logger.LogInformation("Fetching medicine information for {MedicineName} (forceRefresh: {ForceRefresh})", 
+                medicineName, forceRefresh);
 
+            // Check cache first (unless force refresh is requested)
+            if (!forceRefresh)
+            {
+                var cachedData = await _basicCacheRepository.GetCurrentVersionAsync(medicineName);
+                
+                if (cachedData != null && !await _basicCacheRepository.IsDataExpiredAsync(medicineName))
+                {
+                    _logger.LogInformation("Using cached basic data for {MedicineName} v{Version} (age: {Age} days)", 
+                        medicineName, 
+                        cachedData.Version,
+                        (DateTime.UtcNow - cachedData.CreatedAt).Days);
+
+                    var jsonString = cachedData.Data.ToJson();
+                    var response = JsonSerializer.Deserialize<MedicineInfoResponse>(jsonString);
+                    
+                    if (response != null)
+                    {
+                        response.Name = medicineName;
+                        return response;
+                    }
+                }
+            }
+
+            // Fetch fresh data from AI
             var prompt = $@"Provide detailed pharmaceutical information about the medicine: {medicineName}
 
 Include:
@@ -95,6 +131,24 @@ IMPORTANT: Output ONLY valid, complete JSON. No markdown, no code blocks, no ext
             }
 
             medicineInfo.Name = medicineName;
+            
+            // Save to cache for future use
+            try
+            {
+                var bsonDoc = BsonDocument.Parse(cleanedJson);
+                await _basicCacheRepository.SaveOrUpdateAsync(
+                    medicineName,
+                    bsonDoc,
+                    "Claude-Sonnet-4"
+                );
+                
+                _logger.LogInformation("Cached basic medicine data for {MedicineName}", medicineName);
+            }
+            catch (Exception cacheEx)
+            {
+                _logger.LogWarning(cacheEx, "Failed to cache basic medicine data for {MedicineName}, but returning fresh data", medicineName);
+            }
+            
             return medicineInfo;
         }
         catch (System.Text.Json.JsonException jsonEx)
@@ -211,16 +265,97 @@ IMPORTANT: Output ONLY valid, complete JSON. No markdown, no code blocks, no ext
         {
             cleaned = cleaned.Substring(jsonStart, jsonEnd - jsonStart + 1);
         }
+        
+        // Validate JSON completeness by checking balanced braces
+        if (!IsJsonComplete(cleaned))
+        {
+            _logger.LogWarning("JSON appears incomplete - unbalanced braces or brackets");
+        }
 
         return cleaned;
     }
+    
+    private bool IsJsonComplete(string json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+            return false;
+            
+        int braceCount = 0;
+        int bracketCount = 0;
+        bool inString = false;
+        bool escaped = false;
+        
+        foreach (char c in json)
+        {
+            if (escaped)
+            {
+                escaped = false;
+                continue;
+            }
+            
+            if (c == '\\')
+            {
+                escaped = true;
+                continue;
+            }
+            
+            if (c == '"')
+            {
+                inString = !inString;
+                continue;
+            }
+            
+            if (inString)
+                continue;
+                
+            if (c == '{') braceCount++;
+            else if (c == '}') braceCount--;
+            else if (c == '[') bracketCount++;
+            else if (c == ']') bracketCount--;
+        }
+        
+        return braceCount == 0 && bracketCount == 0 && !inString;
+    }
 
-    public async Task<EnhancedMedicineInfoResponse> GetEnhancedMedicineInformationAsync(string medicineName, int? patientAge = null)
+    public async Task<EnhancedMedicineInfoResponse> GetEnhancedMedicineInformationAsync(string medicineName, int? patientAge = null, bool forceRefresh = false)
     {
         try
         {
-            _logger.LogInformation("Fetching enhanced medicine information for {MedicineName}", medicineName);
+            _logger.LogInformation("Fetching enhanced medicine information for {MedicineName} (forceRefresh: {ForceRefresh})", 
+                medicineName, forceRefresh);
 
+            // Check cache first (unless force refresh is requested)
+            if (!forceRefresh)
+            {
+                var cachedData = await _enhancedCacheRepository.GetCurrentVersionAsync(medicineName);
+                
+                if (cachedData != null && !await _enhancedCacheRepository.IsDataExpiredAsync(medicineName))
+                {
+                    _logger.LogInformation("Using cached enhanced data for {MedicineName} v{Version} (age: {Age} days)", 
+                        medicineName, 
+                        cachedData.Version,
+                        (DateTime.UtcNow - cachedData.CreatedAt).Days);
+
+                    // Convert BsonDocument back to EnhancedMedicineInfoResponse
+                    var jsonString = cachedData.Data.ToJson();
+                    var response = JsonSerializer.Deserialize<EnhancedMedicineInfoResponse>(jsonString);
+                    
+                    if (response != null)
+                    {
+                        response.Name = medicineName;
+                        response.CachedVersion = cachedData.Version;
+                        response.CachedAt = cachedData.CreatedAt;
+                        response.DataSource = $"{cachedData.Source} (cached)";
+                        return response;
+                    }
+                }
+                else if (cachedData != null)
+                {
+                    _logger.LogInformation("Cached data for {MedicineName} has expired, fetching fresh data", medicineName);
+                }
+            }
+
+            // Fetch fresh data from AI
             var prompt = $@"Provide comprehensive pharmaceutical information about the medicine: {medicineName}
 
 You are a pharmaceutical database expert. Provide detailed, accurate medicine information suitable for healthcare professionals.
@@ -386,7 +521,8 @@ IMPORTANT:
 - Keep all text in a single line for each string value
 - Ensure all JSON is properly formatted and parseable";
 
-            var jsonResponse = await _claudeService.ChatWithContextAsync("", prompt, null);
+            // Use higher token limit for enhanced response (needs ~8000 tokens for complete data)
+            var jsonResponse = await _claudeService.ChatWithContextAsync("", prompt, null, maxTokens: 8000);
             
             // Clean the response - remove markdown code fences if present
             var cleanedJson = CleanJsonResponse(jsonResponse);
@@ -411,6 +547,30 @@ IMPORTANT:
             }
 
             medicineInfo.Name = medicineName;
+            
+            // Save to cache for future use
+            try
+            {
+                var bsonDoc = BsonDocument.Parse(cleanedJson);
+                var cachedVersion = await _enhancedCacheRepository.SaveOrUpdateAsync(
+                    medicineName,
+                    bsonDoc,
+                    "Claude-Sonnet-4",
+                    "claude-sonnet-4-20250514"
+                );
+                
+                medicineInfo.CachedVersion = cachedVersion.Version;
+                medicineInfo.CachedAt = cachedVersion.CreatedAt;
+                medicineInfo.DataSource = "Claude-Sonnet-4 (fresh)";
+                
+                _logger.LogInformation("Cached enhanced medicine data for {MedicineName} as v{Version}", 
+                    medicineName, cachedVersion.Version);
+            }
+            catch (Exception cacheEx)
+            {
+                _logger.LogWarning(cacheEx, "Failed to cache enhanced medicine data for {MedicineName}, but returning fresh data", medicineName);
+            }
+            
             return medicineInfo;
         }
         catch (System.Text.Json.JsonException jsonEx)
@@ -441,5 +601,15 @@ IMPORTANT:
                 Common = new List<string> { "Information not available" }
             }
         };
+    }
+
+    public async Task<List<EnhancedMedicineCache>> GetMedicineVersionHistoryAsync(string medicineName)
+    {
+        return await _enhancedCacheRepository.GetVersionHistoryAsync(medicineName);
+    }
+
+    public async Task<Dictionary<string, object>> CompareMedicineVersionsAsync(string versionId1, string versionId2)
+    {
+        return await _enhancedCacheRepository.CompareVersionsAsync(versionId1, versionId2);
     }
 }

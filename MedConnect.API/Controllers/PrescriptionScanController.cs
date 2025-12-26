@@ -324,18 +324,23 @@ public class PrescriptionScanController : ControllerBase
     /// </summary>
     [HttpGet("medicine/{medicineName}")]
     [ProducesResponseType(typeof(MedicineInfoResponse), 200)]
-    public async Task<IActionResult> GetMedicineInfo(string medicineName, [FromQuery] int? patientAge)
+    public async Task<IActionResult> GetMedicineInfo(
+        string medicineName, 
+        [FromQuery] int? patientAge,
+        [FromQuery] bool refresh = false)
     {
         try
         {
-            _logger.LogInformation("Fetching medicine info for {MedicineName}", medicineName);
+            _logger.LogInformation("Fetching medicine info for {MedicineName} (refresh: {Refresh})", 
+                medicineName, refresh);
 
-            var medicineInfo = await _medicineService.GetMedicineInformationAsync(medicineName, patientAge);
+            var medicineInfo = await _medicineService.GetMedicineInformationAsync(medicineName, patientAge, refresh);
 
             return Ok(new
             {
                 success = true,
-                data = medicineInfo
+                data = medicineInfo,
+                cached = !refresh
             });
         }
         catch (Exception ex)
@@ -350,13 +355,17 @@ public class PrescriptionScanController : ControllerBase
     /// </summary>
     [HttpGet("medicine/{medicineName}/enhanced")]
     [ProducesResponseType(typeof(EnhancedMedicineInfoResponse), 200)]
-    public async Task<IActionResult> GetEnhancedMedicineInfo(string medicineName, [FromQuery] int? patientAge)
+    public async Task<IActionResult> GetEnhancedMedicineInfo(
+        string medicineName, 
+        [FromQuery] int? patientAge,
+        [FromQuery] bool refresh = false)
     {
         try
         {
-            _logger.LogInformation("Fetching enhanced medicine info for {MedicineName}", medicineName);
+            _logger.LogInformation("Fetching enhanced medicine info for {MedicineName} (refresh: {Refresh})", 
+                medicineName, refresh);
 
-            var medicineInfo = await _medicineService.GetEnhancedMedicineInformationAsync(medicineName, patientAge);
+            var medicineInfo = await _medicineService.GetEnhancedMedicineInformationAsync(medicineName, patientAge, refresh);
 
             return Ok(new
             {
@@ -364,13 +373,85 @@ public class PrescriptionScanController : ControllerBase
                 data = medicineInfo,
                 disclaimer = "This information is for healthcare professional reference only. " +
                             "Verify all information before prescribing or dispensing. " +
-                            "Prices are approximate and may vary by location and time."
+                            "Prices are approximate and may vary by location and time.",
+                cacheInfo = medicineInfo.CachedVersion.HasValue ? new
+                {
+                    version = medicineInfo.CachedVersion,
+                    cachedAt = medicineInfo.CachedAt,
+                    dataSource = medicineInfo.DataSource
+                } : null
             });
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error fetching enhanced medicine information");
             return StatusCode(500, new { message = "Failed to fetch enhanced medicine information" });
+        }
+    }
+
+    /// <summary>
+    /// Get version history for a medicine
+    /// </summary>
+    [HttpGet("medicine/{medicineName}/versions")]
+    [ProducesResponseType(200)]
+    public async Task<IActionResult> GetMedicineVersionHistory(string medicineName)
+    {
+        try
+        {
+            var versions = await _medicineService.GetMedicineVersionHistoryAsync(medicineName);
+
+            return Ok(new
+            {
+                success = true,
+                data = new
+                {
+                    medicine = medicineName,
+                    totalVersions = versions.Count,
+                    versions = versions.Select(v => new
+                    {
+                        id = v.Id,
+                        version = v.Version,
+                        createdAt = v.CreatedAt,
+                        isCurrent = v.IsCurrent,
+                        source = v.Source,
+                        modelVersion = v.ModelVersion,
+                        accessCount = v.AccessCount,
+                        expiresAt = v.ExpiresAt,
+                        isExpired = v.ExpiresAt < DateTime.UtcNow
+                    })
+                }
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error fetching version history");
+            return StatusCode(500, new { message = "Failed to fetch version history" });
+        }
+    }
+
+    /// <summary>
+    /// Compare two versions of medicine data
+    /// </summary>
+    [HttpGet("medicine/compare")]
+    [ProducesResponseType(200)]
+    public async Task<IActionResult> CompareMedicineVersions(
+        [FromQuery] string versionId1,
+        [FromQuery] string versionId2)
+    {
+        try
+        {
+            var comparison = await _medicineService.CompareMedicineVersionsAsync(versionId1, versionId2);
+
+            return Ok(new
+            {
+                success = true,
+                data = comparison
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error comparing versions");
+            return StatusCode(500, new { message = "Failed to compare versions" });
         }
     }
 

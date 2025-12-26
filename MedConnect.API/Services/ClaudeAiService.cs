@@ -13,7 +13,7 @@ namespace MedConnect.API.Services;
 public interface IClaudeAiService
 {
     Task<List<MedicineEnrichedInfo>> GetMedicineInformationAsync(List<MedicationDto> medications);
-    Task<string> ChatWithContextAsync(string prescriptionContext, string userMessage, List<ChatMessageDto>? chatHistory = null);
+    Task<string> ChatWithContextAsync(string prescriptionContext, string userMessage, List<ChatMessageDto>? chatHistory = null, int maxTokens = 1024);
 }
 
 public class ClaudeAiService : IClaudeAiService
@@ -33,6 +33,9 @@ public class ClaudeAiService : IClaudeAiService
             ?? throw new InvalidOperationException("Claude API key not configured");
         
         _modelName = configuration["Claude:Model"] ?? "claude-3-5-sonnet-20241022";
+        
+        // Set extended timeout for comprehensive medicine queries (up to 5 minutes)
+        _httpClient.Timeout = TimeSpan.FromMinutes(5);
         
         _httpClient.DefaultRequestHeaders.Add("x-api-key", _apiKey);
         _httpClient.DefaultRequestHeaders.Add("anthropic-version", "2023-06-01");
@@ -155,7 +158,7 @@ IMPORTANT RULES:
         }
     }
 
-    public async Task<string> ChatWithContextAsync(string prescriptionContext, string userMessage, List<ChatMessageDto>? chatHistory = null)
+    public async Task<string> ChatWithContextAsync(string prescriptionContext, string userMessage, List<ChatMessageDto>? chatHistory = null, int maxTokens = 1024)
     {
         try
         {
@@ -206,7 +209,7 @@ Keep responses concise (2-3 paragraphs) unless asked for detailed information.";
             var requestBody = new
             {
                 model = _modelName,
-                max_tokens = 1024,
+                max_tokens = maxTokens,
                 temperature = 0.7,
                 system = fullSystemPrompt,
                 messages = messages.ToArray()
