@@ -20,11 +20,11 @@
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
   <meta name="description" content="Suham.AI - AI-Powered Healthcare Platform">
   
-  <!-- Cache busting -->
-  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate, max-age=0">
+  <!-- Aggressive Cache busting -->
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate, max-age=0, post-check=0, pre-check=0">
   <meta http-equiv="Pragma" content="no-cache">
   <meta http-equiv="Expires" content="0">
-  <meta name="app-version" content="20251219-204744">
+  <meta name="app-version" content="20251227-<?php echo time(); ?>">
 
   <!-- iOS meta tags & icons -->
   <meta name="mobile-web-app-capable" content="yes">
@@ -39,66 +39,37 @@
   <link rel="manifest" href="manifest.json">
   
   <script>
-    // AGGRESSIVE cache clearing for mobile and desktop
-    console.log('APP VERSION: 20251219-204744');
-    
-    // Check if we just reloaded to avoid infinite loop
-    var reloadFlag = sessionStorage.getItem('cache-cleared');
-    
-    if (!reloadFlag) {
-      // Force reload if localStorage has old version
-      var currentVersion = '20251219-204744';
-      var storedVersion = localStorage.getItem('app-version');
+    // Simple version tracking - NO AUTO-RELOAD
+    (function() {
+      var BUILD_VERSION = '20251227-v2';
+      var storedVersion = localStorage.getItem('app-build-version');
       
-      if (storedVersion !== currentVersion) {
-        console.log('Version mismatch! Stored:', storedVersion, 'Current:', currentVersion);
-        
-        // Set flag to prevent infinite reload
-        sessionStorage.setItem('cache-cleared', 'true');
-        
-        // Clear everything EXCEPT the sessionStorage flag
-        localStorage.clear();
-        localStorage.setItem('app-version', currentVersion);
-        
-        // Force clear service worker
-        if ('serviceWorker' in navigator) {
-          navigator.serviceWorker.getRegistrations().then(function(registrations) {
-            for(let registration of registrations) {
-              registration.unregister();
-              console.log('ServiceWorker unregistered');
-            }
-          });
-          
-          // Clear all caches
-          if ('caches' in window) {
-            caches.keys().then(function(names) {
-              for (let name of names) {
-                caches.delete(name);
-                console.log('Cache deleted:', name);
-              }
-            }).then(function() {
-              // Force reload after cache clear
-              console.log('Reloading page after cache clear...');
-              window.location.reload(true);
-            });
-          } else {
-            window.location.reload(true);
-          }
-        } else {
-          window.location.reload(true);
-        }
-      } else {
-        console.log('Version OK:', currentVersion);
-        // Clear the reload flag for next time
-        sessionStorage.removeItem('cache-cleared');
+      console.log('App Version:', BUILD_VERSION);
+      console.log('Stored Version:', storedVersion);
+      
+      if (storedVersion !== BUILD_VERSION) {
+        console.log('New version detected');
       }
-    } else {
-      console.log('Cache cleared, reload complete');
-      sessionStorage.removeItem('cache-cleared');
-    }
+      
+      // Just store the version
+      localStorage.setItem('app-build-version', BUILD_VERSION);
+    })();
   </script>
 </head>
 <body>
+  <!-- Minimal service worker registration -->
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function() {
+        navigator.serviceWorker.register('/sw.js').then(function(registration) {
+          console.log('Service worker registered');
+        }).catch(function(error) {
+          console.log('Service worker registration failed:', error);
+        });
+      });
+    }
+  </script>
+  
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>

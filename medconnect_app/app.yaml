@@ -11,32 +11,59 @@ automatic_scaling:
   max_concurrent_requests: 50
 
 handlers:
+# Service worker - NEVER cache
+- url: /sw.js
+  static_files: static/sw.js
+  upload: static/sw.js
+  secure: always
+  expiration: "0s"
+  http_headers:
+    Cache-Control: "no-cache, no-store, must-revalidate, max-age=0, s-maxage=0"
+    Pragma: "no-cache"
+    Expires: "0"
+    X-Content-Type-Options: "nosniff"
+
+# Index.html - NEVER cache
 - url: /
   static_files: static/index.html
   upload: static/index.html
   secure: always
   expiration: "0s"
   http_headers:
-    Cache-Control: "no-cache, no-store, must-revalidate, max-age=0"
+    Cache-Control: "no-cache, no-store, must-revalidate, max-age=0, s-maxage=0"
+    Pragma: "no-cache"
+    Expires: "0"
+    X-Content-Type-Options: "nosniff"
+
+# JavaScript files - NEVER cache (includes main.dart.js, flutter.js, etc)
+- url: /(.*\.js)
+  static_files: static/\1
+  upload: static/.*\.js
+  secure: always
+  expiration: "0s"
+  http_headers:
+    Cache-Control: "no-cache, no-store, must-revalidate, max-age=0, s-maxage=0"
     Pragma: "no-cache"
     Expires: "0"
 
+# All other static files
 - url: /(.+)
   static_files: static/\1
   upload: static/.*
   secure: always
   expiration: "0s"
   http_headers:
-    Cache-Control: "no-cache, no-store, must-revalidate, max-age=0"
+    Cache-Control: "no-cache, no-store, must-revalidate, max-age=0, s-maxage=0"
     Pragma: "no-cache"
     Expires: "0"
 
+# Fallback to index.html for client-side routing
 - url: /.*
   static_files: static/index.html
   upload: static/index.html
   secure: always
   expiration: "0s"
   http_headers:
-    Cache-Control: "no-cache, no-store, must-revalidate, max-age=0"
+    Cache-Control: "no-cache, no-store, must-revalidate, max-age=0, s-maxage=0"
     Pragma: "no-cache"
     Expires: "0"
