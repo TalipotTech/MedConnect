@@ -99,6 +99,38 @@
   </script>
 </head>
 <body>
+  <!-- Custom service worker registration -->
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function() {
+        navigator.serviceWorker.register('/sw.js').then(function(registration) {
+          console.log('Custom service worker registered:', registration.scope);
+          
+          // Check for updates every 30 seconds
+          setInterval(function() {
+            registration.update();
+          }, 30000);
+          
+          // Listen for updates
+          registration.addEventListener('updatefound', function() {
+            const newWorker = registration.installing;
+            console.log('New service worker found');
+            
+            newWorker.addEventListener('statechange', function() {
+              if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
+                console.log('New content available, please refresh');
+                // Dispatch custom event for update notification
+                window.dispatchEvent(new CustomEvent('sw-update-available'));
+              }
+            });
+          });
+        }).catch(function(error) {
+          console.log('Service worker registration failed:', error);
+        });
+      });
+    }
+  </script>
+  
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>
