@@ -20,14 +20,20 @@ public class ClaudeAiService : IClaudeAiService
 {
     private readonly HttpClient _httpClient;
     private readonly ILogger<ClaudeAiService> _logger;
+    private readonly IClaudeUsageMonitorService _usageMonitor;
     private readonly string _apiKey;
     private readonly string _modelName;
     private const string ApiUrl = "https://api.anthropic.com/v1/messages";
 
-    public ClaudeAiService(IConfiguration configuration, ILogger<ClaudeAiService> logger, IHttpClientFactory httpClientFactory)
+    public ClaudeAiService(
+        IConfiguration configuration, 
+        ILogger<ClaudeAiService> logger, 
+        IHttpClientFactory httpClientFactory,
+        IClaudeUsageMonitorService usageMonitor)
     {
         _logger = logger;
         _httpClient = httpClientFactory.CreateClient();
+        _usageMonitor = usageMonitor;
         
         _apiKey = configuration["Claude:ApiKey"] 
             ?? throw new InvalidOperationException("Claude API key not configured");
@@ -120,6 +126,15 @@ IMPORTANT RULES:
 
             var responseContent = await response.Content.ReadAsStringAsync();
             var claudeResponse = JsonSerializer.Deserialize<ClaudeApiResponse>(responseContent);
+
+            // Record usage
+            if (claudeResponse?.Usage != null)
+            {
+                _usageMonitor.RecordUsage(
+                    claudeResponse.Usage.InputTokens,
+                    claudeResponse.Usage.OutputTokens,
+                    _modelName);
+            }
 
             var responseText = claudeResponse?.Content?.FirstOrDefault()?.Text ?? "";
 
@@ -233,6 +248,15 @@ Keep responses concise (2-3 paragraphs) unless asked for detailed information.";
 
             var claudeResponse = JsonSerializer.Deserialize<ClaudeApiResponse>(responseContent);
 
+            // Record usage
+            if (claudeResponse?.Usage != null)
+            {
+                _usageMonitor.RecordUsage(
+                    claudeResponse.Usage.InputTokens,
+                    claudeResponse.Usage.OutputTokens,
+                    _modelName);
+            }
+
             var responseText = claudeResponse?.Content?.FirstOrDefault()?.Text 
                 ?? "I apologize, but I couldn't generate a response. Please try again.";
 
@@ -250,12 +274,24 @@ Keep responses concise (2-3 paragraphs) unless asked for detailed information.";
     {
         [JsonPropertyName("content")]
         public List<ContentBlock>? Content { get; set; }
+        
+        [JsonPropertyName("usage")]
+        public UsageInfo? Usage { get; set; }
     }
 
     private class ContentBlock
     {
         [JsonPropertyName("text")]
         public string? Text { get; set; }
+    }
+    
+    private class UsageInfo
+    {
+        [JsonPropertyName("input_tokens")]
+        public int InputTokens { get; set; }
+        
+        [JsonPropertyName("output_tokens")]
+        public int OutputTokens { get; set; }
     }
 
     private class MedicineInfoResponse

@@ -1,5 +1,6 @@
 using MedConnect.API.DTOs;
 using MedConnect.API.Models.MongoDB;
+using MedConnect.API.Models;
 using MedConnect.API.Repositories;
 using MongoDB.Bson;
 using System.Text.Json;
@@ -9,7 +10,8 @@ namespace MedConnect.API.Services;
 public interface IMedicineInfoService
 {
     Task<MedicineInfoResponse> GetMedicineInformationAsync(string medicineName, int? patientAge = null, bool forceRefresh = false);
-    Task<EnhancedMedicineInfoResponse> GetEnhancedMedicineInformationAsync(string medicineName, int? patientAge = null, bool forceRefresh = false);
+    Task<EnhancedMedicineInfoResponse> GetEnhancedMedicineInformationAsync(string medicineName, int? patientAge = null, bool forceRefresh = false, AiModelType? modelType = null);
+    Task<Dictionary<string, object>> GetMedicineInfoWithModelAsync(string medicineName, int? patientAge = null, bool forceRefresh = false, AiModelType? modelType = null);
     Task<List<MedicineDocument>> EnrichMedicinesAsync(List<MedicineDocument> medicines, int? patientAge = null);
     Task<List<EnhancedMedicineCache>> GetMedicineVersionHistoryAsync(string medicineName);
     Task<Dictionary<string, object>> CompareMedicineVersionsAsync(string versionId1, string versionId2);
@@ -18,17 +20,26 @@ public interface IMedicineInfoService
 public class MedicineInfoService : IMedicineInfoService
 {
     private readonly IClaudeAiService _claudeService;
+    private readonly IGeminiMedicineService _geminiService;
+    private readonly IAiModelConfigService _modelConfigService;
+    private readonly IMedicinePromptService _promptService;
     private readonly IEnhancedMedicineCacheRepository _enhancedCacheRepository;
     private readonly IBasicMedicineCacheRepository _basicCacheRepository;
     private readonly ILogger<MedicineInfoService> _logger;
 
     public MedicineInfoService(
         IClaudeAiService claudeService,
+        IGeminiMedicineService geminiService,
+        IAiModelConfigService modelConfigService,
+        IMedicinePromptService promptService,
         IEnhancedMedicineCacheRepository enhancedCacheRepository,
         IBasicMedicineCacheRepository basicCacheRepository,
         ILogger<MedicineInfoService> logger)
     {
         _claudeService = claudeService;
+        _geminiService = geminiService;
+        _modelConfigService = modelConfigService;
+        _promptService = promptService;
         _enhancedCacheRepository = enhancedCacheRepository;
         _basicCacheRepository = basicCacheRepository;
         _logger = logger;
@@ -317,12 +328,20 @@ IMPORTANT: Output ONLY valid, complete JSON. No markdown, no code blocks, no ext
         return braceCount == 0 && bracketCount == 0 && !inString;
     }
 
-    public async Task<EnhancedMedicineInfoResponse> GetEnhancedMedicineInformationAsync(string medicineName, int? patientAge = null, bool forceRefresh = false)
+    public async Task<EnhancedMedicineInfoResponse> GetEnhancedMedicineInformationAsync(
+        string medicineName, 
+        int? patientAge = null, 
+        bool forceRefresh = false,
+        AiModelType? modelType = null)
     {
         try
         {
-            _logger.LogInformation("Fetching enhanced medicine information for {MedicineName} (forceRefresh: {ForceRefresh})", 
-                medicineName, forceRefresh);
+            // Default to ClaudeHaiku if no model specified
+            var selectedModel = modelType ?? AiModelType.ClaudeHaiku;
+            var modelConfig = _modelConfigService.GetModelConfig(selectedModel);
+            
+            _logger.LogInformation("Fetching enhanced medicine information for {MedicineName} using {Model} (forceRefresh: {ForceRefresh})", 
+                medicineName, selectedModel, forceRefresh);
 
             // Check cache first (unless force refresh is requested)
             if (!forceRefresh)
@@ -355,180 +374,32 @@ IMPORTANT: Output ONLY valid, complete JSON. No markdown, no code blocks, no ext
                 }
             }
 
-            // Fetch fresh data from AI
-            var prompt = $@"Provide comprehensive pharmaceutical information about the medicine: {medicineName}
-
-You are a pharmaceutical database expert. Provide detailed, accurate medicine information suitable for healthcare professionals.
-
-REQUIREMENTS:
-1. Be extremely thorough and detailed
-2. Include India-specific brand names with COMPANY NAMES
-3. Provide accurate dosing for all age groups (neonate, infant, child, adolescent, adult, elderly, pregnant, breastfeeding)
-4. List all available formulations and strengths
-5. Include approximate MRP pricing in INR (current prices)
-6. Include pharmacy margin information (typically 20-28% for scheduled drugs)
-7. Mention company names (manufacturer) for all brands
-8. Be medically accurate and evidence-based
-9. Include market ranking where known
-
-{(patientAge.HasValue ? $"The patient is {patientAge} years old. Highlight the relevant dosage information." : "")}
-
-Format the response as JSON with these fields (use camelCase for all property names):
-{{
-  ""name"": ""string"",
-  ""genericName"": ""string"",
-  ""otherNames"": [""string""],
-  ""drugClass"": ""string"",
-  ""drugSubclass"": ""string"",
-  ""mechanismOfAction"": ""string"",
-  ""pharmacokinetics"": {{
-    ""absorption"": ""string"",
-    ""distribution"": ""string"",
-    ""metabolism"": ""string"",
-    ""excretion"": ""string"",
-    ""halfLife"": ""string"",
-    ""bioavailability"": ""string""
-  }},
-  ""approvedUses"": [""string""],
-  ""offLabelUses"": [""string""],
-  ""dosageByAge"": {{
-    ""neonate"": {{
-      ""standardDose"": ""string"",
-      ""maximumDose"": ""string"",
-      ""frequency"": ""string"",
-      ""duration"": ""string"",
-      ""specialInstructions"": ""string""
-    }},
-    ""infant"": {{ /* same structure */ }},
-    ""child"": {{ /* same structure */ }},
-    ""adolescent"": {{ /* same structure */ }},
-    ""adult"": {{ /* same structure */ }},
-    ""elderly"": {{ /* same structure */ }},
-    ""pregnant"": {{ /* same structure */ }},
-    ""breastfeeding"": {{ /* same structure */ }}
-  }},
-  ""renalDosing"": {{
-    ""mildImpairment"": ""string"",
-    ""moderateImpairment"": ""string"",
-    ""severeImpairment"": ""string"",
-    ""dialysis"": ""string""
-  }},
-  ""hepaticDosing"": {{
-    ""mildImpairment"": ""string"",
-    ""moderateImpairment"": ""string"",
-    ""severeImpairment"": ""string""
-  }},
-  ""formulations"": [
-    {{
-      ""type"": ""string"" (e.g., ""Tablet"", ""Syrup"", ""Injection""),
-      ""strengths"": [""string""],
-      ""description"": ""string"",
-      ""route"": ""string""
-    }}
-  ],
-  ""availableStrengths"": [""string""],
-  ""brands"": [
-    {{
-      ""name"": ""string"",
-      ""genericName"": ""string"",
-      ""company"": {{
-        ""name"": ""string"" (e.g., ""Micro Labs Ltd"", ""Cipla Ltd""),
-        ""shortName"": ""string"",
-        ""headquarters"": ""string"",
-        ""type"": ""string"" (MNC/Indian/Generic)
-      }},
-      ""strengths"": [""string""],
-      ""packSizes"": [
-        {{
-          ""description"": ""string"" (e.g., ""Strip of 10 tablets""),
-          ""mrp"": number,
-          ""pricePerUnit"": number
-        }}
-      ],
-      ""priceRange"": ""string"",
-      ""mrpMin"": number,
-      ""mrpMax"": number,
-      ""pharmacyMargin"": ""string"" (e.g., ""20-25%""),
-      ""requiresPrescription"": boolean,
-      ""marketRank"": number,
-      ""marketShare"": ""string"",
-      ""specialFeatures"": [""string""],
-      ""category"": ""string"" (Premium/Popular/Economy),
-      ""isJanAushadhi"": boolean,
-      ""availability"": ""string""
-    }}
-  ],
-  ""sideEffects"": {{
-    ""veryCommon"": [""string""],
-    ""common"": [""string""],
-    ""uncommon"": [""string""],
-    ""rare"": [""string""],
-    ""lifeThreatening"": [""string""]
-  }},
-  ""contraindications"": [""string""],
-  ""blackBoxWarnings"": [""string""],
-  ""drugInteractions"": [
-    {{
-      ""drug"": ""string"",
-      ""severity"": ""string"" (Major/Moderate/Minor),
-      ""effect"": ""string"",
-      ""management"": ""string""
-    }}
-  ],
-  ""foodInteractions"": [""string""],
-  ""pregnancySafety"": {{
-    ""category"": ""string"" (FDA category or equivalent),
-    ""firstTrimester"": ""string"",
-    ""secondTrimester"": ""string"",
-    ""thirdTrimester"": ""string"",
-    ""recommendation"": ""string""
-  }},
-  ""lactationSafety"": {{
-    ""safety"": ""string"",
-    ""excretionInMilk"": ""string"",
-    ""recommendation"": ""string""
-  }},
-  ""pediatricSafety"": {{
-    ""minimumAge"": ""string"",
-    ""safetyProfile"": ""string"",
-    ""specialConsiderations"": ""string""
-  }},
-  ""geriatricSafety"": {{
-    ""safetyProfile"": ""string"",
-    ""doseAdjustment"": ""string"",
-    ""precautions"": ""string""
-  }},
-  ""storage"": {{
-    ""temperature"": ""string"",
-    ""lightSensitivity"": ""string"",
-    ""humidity"": ""string"",
-    ""shelfLife"": ""string"",
-    ""specialInstructions"": ""string""
-  }},
-  ""overdose"": {{
-    ""toxicDose"": ""string"",
-    ""symptoms"": [""string""],
-    ""antidote"": ""string"",
-    ""management"": ""string""
-  }}
-}}
-
-IMPORTANT: 
-- Output ONLY valid JSON. No markdown formatting, no code blocks, no extra text.
-- All string values MUST have properly escaped quotes, newlines, and special characters
-- Use \n for newlines within strings, not actual line breaks
-- Use \"" for quotes within strings
-- Keep all text in a single line for each string value
-- Ensure all JSON is properly formatted and parseable";
-
-            // Use higher token limit for enhanced response (needs ~8000 tokens for complete data)
-            var jsonResponse = await _claudeService.ChatWithContextAsync("", prompt, null, maxTokens: 8000);
+            // Get appropriate prompt based on model capabilities
+            var prompt = _promptService.GetPrompt(medicineName, modelConfig.UseSimplifiedPrompt, patientAge);
+            
+            // Route to appropriate AI service based on provider
+            string jsonResponse;
+            if (modelConfig.Provider == "claude")
+            {
+                _logger.LogInformation("Using Claude model: {ModelName}", modelConfig.Name);
+                jsonResponse = await _claudeService.ChatWithContextAsync("", prompt, null, maxTokens: modelConfig.MaxTokens);
+            }
+            else if (modelConfig.Provider == "gemini")
+            {
+                _logger.LogInformation("Using Gemini model: {ModelName}", modelConfig.Name);
+                jsonResponse = await _geminiService.GetMedicineInformationAsync(prompt, modelConfig.Name, modelConfig.MaxTokens);
+            }
+            else
+            {
+                throw new Exception($"Unknown AI provider: {modelConfig.Provider}");
+            }
             
             // Clean the response - remove markdown code fences if present
             var cleanedJson = CleanJsonResponse(jsonResponse);
             
             // Log the JSON for debugging if there's an issue
-            _logger.LogDebug("Enhanced medicine JSON response length: {Length}", cleanedJson?.Length ?? 0);
+            _logger.LogDebug("Enhanced medicine JSON response length: {Length} using model {Model}", 
+                cleanedJson?.Length ?? 0, selectedModel);
             
             // Parse JSON response with lenient options
             var options = new System.Text.Json.JsonSerializerOptions
@@ -584,6 +455,130 @@ IMPORTANT:
         {
             _logger.LogError(ex, "Error fetching enhanced medicine information for {MedicineName}", medicineName);
             return CreateDefaultEnhancedMedicineInfo(medicineName);
+        }
+    }
+
+    public async Task<Dictionary<string, object>> GetMedicineInfoWithModelAsync(
+        string medicineName, 
+        int? patientAge = null, 
+        bool forceRefresh = false,
+        AiModelType? modelType = null)
+    {
+        try
+        {
+            // Default to ClaudeHaiku if no model specified
+            var selectedModel = modelType ?? AiModelType.ClaudeHaiku;
+            var modelConfig = _modelConfigService.GetModelConfig(selectedModel);
+            
+            _logger.LogInformation("Fetching medicine information for {MedicineName} using {Model} (forceRefresh: {ForceRefresh})", 
+                medicineName, selectedModel, forceRefresh);
+
+            // Check cache first (unless force refresh is requested)
+            if (!forceRefresh)
+            {
+                var cachedData = await _enhancedCacheRepository.GetCurrentVersionAsync(medicineName);
+                
+                if (cachedData != null && !await _enhancedCacheRepository.IsDataExpiredAsync(medicineName))
+                {
+                    _logger.LogInformation("Using cached data for {MedicineName}", medicineName);
+                    
+                    var jsonString = cachedData.Data.ToJson();
+                    var cachedDict = JsonSerializer.Deserialize<Dictionary<string, object>>(jsonString);
+                    
+                    if (cachedDict != null)
+                    {
+                        cachedDict["_cached"] = true;
+                        cachedDict["_cachedAt"] = cachedData.CreatedAt;
+                        cachedDict["_version"] = cachedData.Version;
+                        return cachedDict;
+                    }
+                }
+            }
+            else
+            {
+                _logger.LogInformation("Bypassing cache (forceRefresh=true) for {MedicineName}", medicineName);
+            }
+
+            // Get appropriate prompt based on model capabilities
+            var prompt = _promptService.GetPrompt(medicineName, modelConfig.UseSimplifiedPrompt, patientAge);
+            
+            // Route to appropriate AI service based on provider
+            string jsonResponse;
+            if (modelConfig.Provider == "claude")
+            {
+                _logger.LogInformation("Using Claude model: {ModelName}", modelConfig.Name);
+                jsonResponse = await _claudeService.ChatWithContextAsync("", prompt, null, maxTokens: modelConfig.MaxTokens);
+            }
+            else if (modelConfig.Provider == "gemini")
+            {
+                _logger.LogInformation("Using Gemini model: {ModelName}", modelConfig.Name);
+                jsonResponse = await _geminiService.GetMedicineInformationAsync(prompt, modelConfig.Name, modelConfig.MaxTokens);
+            }
+            else
+            {
+                throw new Exception($"Unknown AI provider: {modelConfig.Provider}");
+            }
+            
+            // Clean the response
+            var cleanedJson = CleanJsonResponse(jsonResponse);
+            
+            _logger.LogDebug("Medicine JSON response length: {Length} using model {Model}", 
+                cleanedJson?.Length ?? 0, selectedModel);
+            
+            // Parse as Dictionary to avoid DTO structure issues
+            var options = new JsonSerializerOptions
+            {
+                PropertyNameCaseInsensitive = true,
+                AllowTrailingCommas = true,
+                ReadCommentHandling = JsonCommentHandling.Skip
+            };
+            
+            var medicineDict = JsonSerializer.Deserialize<Dictionary<string, object>>(cleanedJson, options);
+            
+            if (medicineDict == null)
+            {
+                _logger.LogWarning("Failed to parse medicine information for {MedicineName}", medicineName);
+                return new Dictionary<string, object>
+                {
+                    ["name"] = medicineName,
+                    ["error"] = "Failed to parse AI response",
+                    ["_model"] = selectedModel.ToString(),
+                    ["_simplified"] = modelConfig.UseSimplifiedPrompt
+                };
+            }
+
+            // Add metadata
+            medicineDict["_model"] = selectedModel.ToString();
+            medicineDict["_simplified"] = modelConfig.UseSimplifiedPrompt;
+            medicineDict["_cached"] = false;
+            
+            // Try to cache for future use
+            try
+            {
+                var bsonDoc = BsonDocument.Parse(cleanedJson);
+                await _enhancedCacheRepository.SaveOrUpdateAsync(
+                    medicineName,
+                    bsonDoc,
+                    modelConfig.Provider,
+                    modelConfig.Name
+                );
+            }
+            catch (Exception cacheEx)
+            {
+                _logger.LogWarning(cacheEx, "Failed to cache medicine data for {MedicineName}", medicineName);
+            }
+            
+            return medicineDict;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error fetching medicine information for {MedicineName}", medicineName);
+            return new Dictionary<string, object>
+            {
+                ["name"] = medicineName,
+                ["error"] = ex.Message,
+                ["_model"] = modelType?.ToString() ?? "unknown"
+            };
         }
     }
 

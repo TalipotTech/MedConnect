@@ -12,14 +12,14 @@ namespace MedConnect.API.Services;
 
 public interface IPrescriptionScanService
 {
-    Task<ScannedPrescriptionResponse> ProcessProviderScanAsync(string providerId, string patientPhone, string? patientName, string? doctorName, string? clinicName, string? medicineForWhom, byte[] imageBytes, string contentType);
+    Task<ScannedPrescriptionResponse> ProcessProviderScanAsync(int providerId, string patientPhone, string? patientName, string? doctorName, string? clinicName, string? medicineForWhom, byte[] imageBytes, string contentType);
     Task<ScannedPrescriptionResponse> ProcessPatientScanAsync(long patientId, long? doctorId, long? consultationId, byte[] imageBytes, string contentType);
     Task<ScannedPrescriptionResponse> GetPrescriptionByIdAsync(string id);
     Task<ScannedPrescriptionResponse> GetPrescriptionBySqlIdAsync(long prescriptionId);
     Task<List<ScannedPrescriptionListItemDto>> GetPatientPrescriptionsAsync(long patientId);
-    Task<List<ProviderPrescriptionListDto>> GetProviderPrescriptionsAsync(string providerId);
-    Task<ShareScannedPrescriptionResponse> SharePrescriptionAsync(string prescriptionId, List<string> providerIds, string? notes);
-    Task<bool> UpdatePrescriptionStatusAsync(string prescriptionId, string providerId, string status, string? notes);
+    Task<List<ProviderPrescriptionListDto>> GetProviderPrescriptionsAsync(int providerId);
+    Task<ShareScannedPrescriptionResponse> SharePrescriptionAsync(string prescriptionId, List<int> providerIds, string? notes);
+    Task<bool> UpdatePrescriptionStatusAsync(string prescriptionId, int providerId, string status, string? notes);
 }
 
 public class PrescriptionScanService : IPrescriptionScanService
@@ -59,7 +59,7 @@ public class PrescriptionScanService : IPrescriptionScanService
     }
 
     public async Task<ScannedPrescriptionResponse> ProcessProviderScanAsync(
-        string providerId, 
+        int providerId, 
         string patientPhone, 
         string? patientName,
         string? doctorName,
@@ -326,7 +326,7 @@ public class PrescriptionScanService : IPrescriptionScanService
         }).ToList();
     }
 
-    public async Task<List<ProviderPrescriptionListDto>> GetProviderPrescriptionsAsync(string providerId)
+    public async Task<List<ProviderPrescriptionListDto>> GetProviderPrescriptionsAsync(int providerId)
     {
         _logger.LogInformation("Fetching prescriptions for provider {ProviderId}", providerId);
         
@@ -381,7 +381,7 @@ public class PrescriptionScanService : IPrescriptionScanService
         {
             // Step 1: Query provider_prescriptions from SQL Server
             var providerPrescriptions = await _context.ProviderPrescriptions
-                .Where(pp => pp.ProviderId == int.Parse(providerId))
+                .Where(pp => pp.ProviderId == providerId)
                 .OrderByDescending(pp => pp.CreatedAt)
                 .Select(pp => new
                 {
@@ -454,7 +454,7 @@ public class PrescriptionScanService : IPrescriptionScanService
 
     public async Task<ShareScannedPrescriptionResponse> SharePrescriptionAsync(
         string prescriptionId, 
-        List<string> providerIds, 
+        List<int> providerIds, 
         string? notes)
     {
         try
@@ -467,7 +467,7 @@ public class PrescriptionScanService : IPrescriptionScanService
 
             foreach (var providerId in providerIds)
             {
-                var provider = await _providerRepository.GetByIdAsync(int.Parse(providerId));
+                var provider = await _providerRepository.GetByIdAsync(providerId);
                 if (provider == null) continue;
 
                 var sharedProvider = new SharedProviderDocument
@@ -514,7 +514,7 @@ public class PrescriptionScanService : IPrescriptionScanService
 
     public async Task<bool> UpdatePrescriptionStatusAsync(
         string prescriptionId, 
-        string providerId, 
+        int providerId, 
         string status, 
         string? notes)
     {

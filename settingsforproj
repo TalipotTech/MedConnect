@@ -1,1 +1,5 @@
 mongodb+srv://medconnect_mongodb_user:Talipot@123@m0.is272vl.mongodb.net/
+ gcloud auth application-default login
+Get-NetTCPConnection -LocalPort 51433 -ErrorAction SilentlyContinue | Select-Object OwningProcess, State
+
+Stop-Process -Id 17708 -Force; Start-Sleep -Seconds 2; Get-Process -Id 17708 -ErrorAction SilentlyContinue  -ErrorAction SilentlyContinue

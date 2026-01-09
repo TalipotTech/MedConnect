@@ -25,7 +25,8 @@ public class PrescriptionDocument
     public long? ConsultationId { get; set; }
 
     [BsonElement("providerId")]
-    public string? ProviderId { get; set; } // Provider who scanned (pharmacy/lab)
+    [BsonSerializer(typeof(FlexibleProviderIdSerializer))]
+    public int? ProviderId { get; set; } // Provider who scanned (pharmacy/lab)
 
     [BsonElement("scanType")]
     public string ScanType { get; set; } = "patient"; // "patient" or "provider"
@@ -169,7 +170,8 @@ public class DosageByAgeDocument
 public class SharedProviderDocument
 {
     [BsonElement("providerId")]
-    public string ProviderId { get; set; } = string.Empty;
+    [BsonSerializer(typeof(FlexibleProviderIdSerializer))]
+    public int ProviderId { get; set; }
 
     [BsonElement("providerName")]
     public string ProviderName { get; set; } = string.Empty;

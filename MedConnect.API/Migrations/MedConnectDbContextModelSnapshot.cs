@@ -815,6 +815,10 @@ namespace MedConnect.API.Migrations
                         .HasMaxLength(10)
                         .HasColumnType("nvarchar(10)");
 
+                    b.Property<string>("ProviderCode")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
                     b.Property<int>("ServiceRadiusKm")
                         .HasColumnType("int");
 

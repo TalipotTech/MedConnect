@@ -1,7 +1,9 @@
 using MedConnect.API.DTOs;
 using MedConnect.API.Services;
+using MedConnect.API.Data;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using System.Security.Claims;
 
 namespace MedConnect.API.Controllers;
@@ -13,17 +15,20 @@ public class PrescriptionScanController : ControllerBase
     private readonly IPrescriptionScanService _prescriptionService;
     private readonly IMedicineInfoService _medicineService;
     private readonly IAiChatService _chatService;
+    private readonly MedConnectDbContext _context;
     private readonly ILogger<PrescriptionScanController> _logger;
 
     public PrescriptionScanController(
         IPrescriptionScanService prescriptionService,
         IMedicineInfoService medicineService,
         IAiChatService chatService,
+        MedConnectDbContext context,
         ILogger<PrescriptionScanController> logger)
     {
         _prescriptionService = prescriptionService;
         _medicineService = medicineService;
         _chatService = chatService;
+        _context = context;
         _logger = logger;
     }
 
@@ -53,8 +58,26 @@ public class PrescriptionScanController : ControllerBase
             if (string.IsNullOrEmpty(patientPhone))
                 return BadRequest(new { message = "Patient phone is required" });
 
+            // Parse providerId: could be numeric ID or provider code like "provider-mvp"
+            int providerIdInt;
+            if (!int.TryParse(providerId, out providerIdInt))
+            {
+                // Look up provider by code
+                var provider = await _context.Providers
+                    .FirstOrDefaultAsync(p => p.ProviderCode == providerId);
+                
+                if (provider == null)
+                {
+                    return BadRequest(new { message = $"Provider with code '{providerId}' not found" });
+                }
+                
+                providerIdInt = provider.Id;
+                _logger.LogInformation("Resolved provider code {ProviderCode} to ID {ProviderId}", 
+                    providerId, providerIdInt);
+            }
+
             _logger.LogInformation("Provider {ProviderId} scanning prescription for {PatientPhone}", 
-                providerId, patientPhone);
+                providerIdInt, patientPhone);
 
             // Read image bytes
             using var ms = new MemoryStream();
@@ -62,7 +85,7 @@ public class PrescriptionScanController : ControllerBase
             var imageBytes = ms.ToArray();
 
             var result = await _prescriptionService.ProcessProviderScanAsync(
-                providerId,
+                providerIdInt,
                 patientPhone,
                 patientName,
                 doctorName,
@@ -229,7 +252,23 @@ public class PrescriptionScanController : ControllerBase
     {
         try
         {
-            var prescriptions = await _prescriptionService.GetProviderPrescriptionsAsync(providerId);
+            // Parse providerId: could be numeric ID or provider code
+            int providerIdInt;
+            if (!int.TryParse(providerId, out providerIdInt))
+            {
+                // Look up provider by code
+                var provider = await _context.Providers
+                    .FirstOrDefaultAsync(p => p.ProviderCode == providerId);
+                
+                if (provider == null)
+                {
+                    return BadRequest(new { message = $"Provider with code '{providerId}' not found" });
+                }
+                
+                providerIdInt = provider.Id;
+            }
+
+            var prescriptions = await _prescriptionService.GetProviderPrescriptionsAsync(providerIdInt);
             
             return Ok(new
             {
@@ -292,13 +331,29 @@ public class PrescriptionScanController : ControllerBase
     {
         try
         {
-            var providerId = User.FindFirst("providerId")?.Value;
-            if (string.IsNullOrEmpty(providerId))
+            var providerIdStr = User.FindFirst("providerId")?.Value;
+            if (string.IsNullOrEmpty(providerIdStr))
                 return BadRequest(new { message = "Provider ID not found in token" });
+
+            // Parse providerId: could be numeric ID or provider code
+            int providerIdInt;
+            if (!int.TryParse(providerIdStr, out providerIdInt))
+            {
+                // Look up provider by code
+                var provider = await _context.Providers
+                    .FirstOrDefaultAsync(p => p.ProviderCode == providerIdStr);
+                
+                if (provider == null)
+                {
+                    return BadRequest(new { message = $"Provider with code '{providerIdStr}' not found" });
+                }
+                
+                providerIdInt = provider.Id;
+            }
 
             var success = await _prescriptionService.UpdatePrescriptionStatusAsync(
                 request.PrescriptionId,
-                providerId,
+                providerIdInt,
                 request.Status,
                 request.Notes
             );

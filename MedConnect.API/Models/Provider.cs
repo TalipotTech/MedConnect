@@ -31,6 +31,9 @@ public class Provider
     [MaxLength(100)]
     public string? LicenseNumber { get; set; }
     
+    [MaxLength(50)]
+    public string? ProviderCode { get; set; } // Unique code like 'provider-mvp', 'pharmacy-123'
+    
     [MaxLength(20)]
     public string? GSTNumber { get; set; }
     

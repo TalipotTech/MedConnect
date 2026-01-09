@@ -8,7 +8,7 @@ namespace MedConnect.API.DTOs;
 
 public class ProviderScanRequest
 {
-    public required string ProviderId { get; set; }
+    public required int ProviderId { get; set; }
     public required string PatientPhone { get; set; }
     public string? PatientName { get; set; }
     // Image will be uploaded via form data
@@ -141,7 +141,7 @@ public class ChatResponse
 public class ShareScannedPrescriptionRequest
 {
     public required string PrescriptionId { get; set; }
-    public required List<string> ProviderIds { get; set; }
+    public required List<int> ProviderIds { get; set; }
     public string? Notes { get; set; }
 }
 
@@ -154,7 +154,7 @@ public class ShareScannedPrescriptionResponse
 
 public class SharedProviderDto
 {
-    public string ProviderId { get; set; } = string.Empty;
+    public int ProviderId { get; set; }
     public string ProviderName { get; set; } = string.Empty;
     public string ProviderType { get; set; } = string.Empty;
     public string Status { get; set; } = "pending";
