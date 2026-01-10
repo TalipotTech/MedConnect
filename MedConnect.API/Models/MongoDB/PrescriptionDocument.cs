@@ -77,10 +77,13 @@ public class OcrDataDocument
     public string? PatientName { get; set; }
 
     [BsonElement("patientAge")]
-    public int? PatientAge { get; set; }
+    public string? PatientAge { get; set; }
+    
+    [BsonElement("patientGender")]
+    public string? PatientGender { get; set; }
 
     [BsonElement("prescriptionDate")]
-    public DateTime? PrescriptionDate { get; set; }
+    public string? PrescriptionDate { get; set; }
 
     [BsonElement("diagnosis")]
     public string? Diagnosis { get; set; }
@@ -90,6 +93,67 @@ public class OcrDataDocument
 
     [BsonElement("confidence")]
     public double Confidence { get; set; } = 0.0;
+    
+    // Enhanced OCR fields
+    [BsonElement("document_type")]
+    public string? DocumentType { get; set; }
+    
+    [BsonElement("doctor_info")]
+    public DoctorInfoDocument? DoctorInfo { get; set; }
+    
+    [BsonElement("patient_info")]
+    public PatientInfoDocument? PatientInfo { get; set; }
+    
+    [BsonElement("diagnosis_list")]
+    public List<string>? DiagnosisList { get; set; }
+    
+    [BsonElement("lab_tests_requested")]
+    public List<string>? LabTestsRequested { get; set; }
+    
+    [BsonElement("confidence_notes")]
+    public string? ConfidenceNotes { get; set; }
+    
+    [BsonElement("ocr_quality")]
+    public string? OcrQuality { get; set; }
+    
+    [BsonElement("hospital_name")]
+    public string? HospitalName { get; set; }
+    
+    [BsonElement("department")]
+    public string? Department { get; set; }
+
+    [BsonElement("refinement_history")]
+    public List<Dictionary<string, object>>? RefinementHistory { get; set; }
+}
+
+public class DoctorInfoDocument
+{
+    [BsonElement("name")]
+    public string? Name { get; set; }
+    
+    [BsonElement("hospital_name")]
+    public string? HospitalName { get; set; }
+    
+    [BsonElement("department")]
+    public string? Department { get; set; }
+    
+    [BsonElement("signature_legible")]
+    public bool? SignatureLegible { get; set; }
+}
+
+public class PatientInfoDocument
+{
+    [BsonElement("name")]
+    public string? Name { get; set; }
+    
+    [BsonElement("age")]
+    public string? Age { get; set; }
+    
+    [BsonElement("gender")]
+    public string? Gender { get; set; }
+    
+    [BsonElement("date_of_visit")]
+    public string? DateOfVisit { get; set; }
 }
 
 /// <summary>

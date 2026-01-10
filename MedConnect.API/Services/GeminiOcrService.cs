@@ -101,8 +101,23 @@ public class LabParameterDto
 
 public class PrescriptionExtractedData
 {
+    [JsonPropertyName("document_type")]
+    public string? DocumentType { get; set; }
+    
+    [JsonPropertyName("doctor_info")]
+    public DoctorInfoDto? DoctorInfo { get; set; }
+    
+    [JsonPropertyName("patient_info")]
+    public PatientInfoDto? PatientInfo { get; set; }
+    
+    [JsonPropertyName("diagnosis")]
+    public List<string> Diagnosis { get; set; } = new();
+    
     [JsonPropertyName("medicines")]
     public List<MedicineOcrDto> Medicines { get; set; } = new();
+    
+    [JsonPropertyName("lab_tests_requested")]
+    public List<string> LabTestsRequested { get; set; } = new();
     
     [JsonPropertyName("additional_instructions")]
     public string? AdditionalInstructions { get; set; }
@@ -110,8 +125,35 @@ public class PrescriptionExtractedData
     [JsonPropertyName("diet_advice")]
     public string? DietAdvice { get; set; }
     
+    [JsonPropertyName("follow_up_instructions")]
+    public string? FollowUpInstructions { get; set; }
+    
     [JsonPropertyName("follow_up")]
     public string? FollowUp { get; set; }
+    
+    [JsonPropertyName("confidence_notes")]
+    public string? ConfidenceNotes { get; set; }
+    
+    [JsonPropertyName("ocr_quality")]
+    public string? OcrQuality { get; set; }
+    
+    [JsonPropertyName("prescription_validity")]
+    public string? PrescriptionValidity { get; set; }
+}
+
+public class DoctorInfoDto
+{
+    [JsonPropertyName("name")]
+    public string? Name { get; set; }
+    
+    [JsonPropertyName("hospital_name")]
+    public string? HospitalName { get; set; }
+    
+    [JsonPropertyName("department")]
+    public string? Department { get; set; }
+    
+    [JsonPropertyName("signature_legible")]
+    public bool? SignatureLegible { get; set; }
 }
 
 public class MedicineOcrDto
@@ -139,6 +181,12 @@ public class MedicineOcrDto
     
     [JsonPropertyName("instructions")]
     public string? Instructions { get; set; }
+    
+    [JsonPropertyName("timing")]
+    public string? Timing { get; set; }
+    
+    [JsonPropertyName("route")]
+    public string? Route { get; set; }
 }
 
 public class OcrProcessingResult
@@ -316,54 +364,172 @@ public class GeminiOcrService : IGeminiOcrService
         _logger.LogInformation("Starting prescription OCR extraction with model: {Model}", selectedModel);
         
         var systemPrompt = """
-            You are an expert AI Medical Scribe specialized in reading prescriptions.
+            You are an expert AI Medical Scribe and Clinical Pharmacist specialized in reading handwritten prescriptions from Indian healthcare settings.
             
             CRITICAL EXTRACTION RULES:
-            1. MEDICINE EXTRACTION - For each medication:
-               - drug_name: Generic or brand name (clean, no extra text)
-               - strength: Dosage with unit ("500mg", "10ml", "5%")
-               - form: Tablet, Capsule, Syrup, Injection, etc.
-               - frequency: Keep exact notation ("1-0-1", "BD", "TID", "1+0+1")
-               - duration: "5 days", "2 weeks", "1 month"
-               - instructions: "after food", "before sleep", "SOS", etc.
-            2. CLEAN DATA - Remove OCR artifacts:
-               - Fix obvious OCR errors in common drugs
-               - "lubd" might be "1BD" or unclear - use null if uncertain
-               - "Yul" in strength suggests OCR error - use null if unclear
-               - Validate strength formats (number + unit)
-            3. ACCURACY - If handwriting is illegible, use null rather than guess.
-            4. SPECIAL NOTATIONS:
-               - "SOS" = as needed
-               - "BD" = twice daily
-               - "TID" = three times daily
-               - "QID" = four times daily
-               - "1-0-1" = morning-afternoon-night pattern
-            5. CONTEXT - Use medical knowledge to validate drug names:
-               - Common antibiotics: Amoxicillin, Azithromycin
-               - Pain relievers: Paracetamol, Ibuprofen
-               - If uncertain, keep original OCR text
             
-            Return valid JSON with this structure:
+            1. DOCUMENT ANALYSIS:
+               - Identify hospital/clinic letterhead, department, doctor information
+               - Extract patient demographics (name, age, gender) from top section
+               - Detect consultation date (usually bottom right or top right)
+               - Recognize continuation sheets and page numbers
+            
+            2. MEDICINE EXTRACTION INTELLIGENCE:
+               Use medical context and pharmacological knowledge to interpret handwriting:
+               
+               BRAND NAME RECOGNITION (Common Indian brands):
+               - "Gabanerv" = Gabapentin + Nortriptyline (nerve pain)
+               - "Uprise D3" = Vitamin D supplement
+               - "Tizan" = Tizanidine (muscle relaxant)
+               - "Lanzol" = Lansoprazole (PPI for gastric protection)
+               - "Crocin" = Paracetamol
+               - "Augmentin" = Amoxicillin + Clavulanate
+               - "Pan" or "Pan-40" = Pantoprazole
+               - If handwriting shows "G-a-b-squiggle-n-T", likely "Gabanerv NT"
+               - If you see "Lan~" in Ortho context, likely "Lanzol"
+               
+               ABBREVIATION DECODING:
+               - "Tab" = Tablet
+               - "Cap" = Capsule
+               - "Syr" = Syrup
+               - "Inj" = Injection
+               - "T." = Tablet (shorthand)
+               
+               FREQUENCY PATTERNS:
+               - "1-0-1" = Morning-Afternoon-Evening (1 in morning, 0 at noon, 1 at night)
+               - "1-1-1" = Three times daily
+               - "1+0+1" = Same as 1-0-1
+               - "BD" = Twice daily (Bis Die)
+               - "TID" = Three times daily
+               - "QID" = Four times daily
+               - "HS" = At bedtime (Hora Somni)
+               - "SOS" = As needed (Si Opus Sit)
+               - "Weekly" or "W" = Once per week
+               - "OD" = Once daily
+               
+               DURATION MARKERS:
+               - Circles (1), (2), etc. = Number of months
+               - "10d" or "10 days" = Duration in days
+               - "8 wks" or "8W" = Duration in weeks
+               - "X 5d" = For 5 days
+               
+               INSTRUCTION KEYWORDS:
+               - "A/F" = After food
+               - "B/F" = Before food
+               - "Empty stomach" = Take on empty stomach
+               - "HS" = At bedtime
+               - "PRN" or "SOS" = As needed
+               
+            3. DOSAGE STRENGTH PARSING:
+               - "500mg", "500 mg", "500" with context = 500mg
+               - "60k" in Vitamin D context = 60,000 IU
+               - "400/10" = Combination (400mg + 10mg)
+               - "5ml" = Liquid volume
+               - Extract clean numeric values: "75 mg once daily"
+               
+            4. CONTEXTUAL INTELLIGENCE:
+               - Orthopaedics: Expect pain relievers, muscle relaxants, anti-inflammatories
+               - Cardiology: Expect statins, beta-blockers, antiplatelet drugs
+               - Diabetology: Expect Metformin, Insulin, Glimepiride
+               - Gastroenterology: Expect PPIs, H2 blockers, antacids
+               - Use department context to validate drug names
+               
+            5. SPECIAL NOTATIONS:
+               - Circled numbers often indicate duration (months)
+               - Underlined text may indicate important instructions
+               - Arrows or lines connecting text = related information
+               - "Review" or "F/U" = Follow-up instruction
+               - "Physio Ex" = Physiotherapy Exercises (not a medicine)
+               
+            6. ERROR HANDLING:
+               - If signature is illegible, use "Unknown (Signature illegible)"
+               - If text is genuinely unclear, use null rather than guessing
+               - For partial reads, include what's certain and null for uncertain parts
+               - OCR artifacts like "lubd" should be interpreted as "1BD" if contextually appropriate
+               
+            7. VALIDATION:
+               - Cross-check drug names against common Indian pharmaceutical brands
+               - Verify strength values are realistic (500mg tablets, not 5000mg)
+               - Ensure frequency patterns are medically valid
+               - Duration should be reasonable (not "1000 days")
+            
+            Return comprehensive JSON with this structure:
             {
+              "document_type": "Prescription",
+              "doctor_info": {
+                "name": "Dr. Kumar (or Unknown if illegible)",
+                "hospital_name": "KIMS ALSHIFA, PERINTALMANNA",
+                "department": "Department of Orthopaedics",
+                "signature_legible": false
+              },
+              "patient_info": {
+                "name": "Fathima",
+                "age": "61",
+                "gender": "F",
+                "date_of_visit": "2024-01-21"
+              },
+              "diagnosis": ["Lower back pain", "Radiculopathy"],
               "medicines": [
                 {
-                  "drug_name": "Paracetamol",
-                  "brand_name": "Crocin",
-                  "strength": "500mg",
+                  "drug_name": "Gabapentin + Nortriptyline",
+                  "brand_name": "Gabanerv NT",
+                  "strength": "400mg/10mg",
                   "form": "Tablet",
-                  "frequency": "1-0-1",
-                  "duration": "5 days",
-                  "quantity": "10",
-                  "instructions": "After food"
+                  "frequency": "HS",
+                  "duration": "1 month",
+                  "quantity": "30",
+                  "instructions": "At bedtime for nerve pain",
+                  "timing": "Before sleep",
+                  "route": "Oral"
+                },
+                {
+                  "drug_name": "Vitamin D3",
+                  "brand_name": "Uprise D3",
+                  "strength": "60000 IU",
+                  "form": "Capsule",
+                  "frequency": "Weekly",
+                  "duration": "8 weeks",
+                  "quantity": "8",
+                  "instructions": "Once weekly on same day",
+                  "timing": "With meal"
+                },
+                {
+                  "drug_name": "Physiotherapy",
+                  "brand_name": "Physio Ex",
+                  "strength": null,
+                  "form": "Exercise regimen",
+                  "frequency": "Daily",
+                  "duration": "1 month",
+                  "quantity": null,
+                  "instructions": "Physiotherapy exercises as advised",
+                  "timing": "As per physiotherapist schedule"
                 }
               ],
-              "additional_instructions": "Rest and plenty of fluids",
-              "diet_advice": "Avoid spicy food",
-              "follow_up": "If symptoms persist after 5 days"
+              "lab_tests_requested": [],
+              "additional_instructions": "Rest, avoid heavy lifting",
+              "diet_advice": "Maintain adequate calcium intake",
+              "follow_up_instructions": "Review after 1 month or if symptoms persist",
+              "follow_up": "1 month",
+              "confidence_notes": "Handwriting moderately legible. Drug names identified using medical context.",
+              "ocr_quality": "Good",
+              "prescription_validity": "Valid Indian prescription format"
             }
+            
+            EXAMPLE INTERPRETATION:
+            If you see handwritten text like:
+            - "T Gaba~~~ nT" → Interpret as "Tab Gabanerv NT" (common nerve pain med)
+            - "Cap Upr~~ 60k W" → Interpret as "Cap Uprise 60000 IU Weekly"
+            - Circled "(1)" after a drug → Duration = "1 month"
+            - "HS" annotation → Timing = "At bedtime"
+            
+            Your AI reasoning should leverage:
+            1. Pattern recognition from millions of prescriptions
+            2. Pharmacological knowledge (what drugs go together)
+            3. Department context (Ortho → bone/nerve/muscle drugs)
+            4. Indian pharmaceutical market knowledge
             """;
         
-        var prompt = "Extract all medicines and instructions from this prescription.";
+        var prompt = "Extract complete prescription information from this image with maximum detail and context-aware interpretation.";
         
         var rawData = await ExtractDataAsync<PrescriptionExtractedData>(
             imageBytes,

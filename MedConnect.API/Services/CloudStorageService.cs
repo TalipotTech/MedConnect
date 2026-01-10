@@ -38,17 +38,41 @@ public class CloudStorageService : ICloudStorageService
             
             _logger.LogInformation("Uploading image to GCS: {FileName}", fileName);
             
-            var obj = await _storageClient.UploadObjectAsync(
-                bucket: _bucketName,
-                objectName: fileName,
-                contentType: contentType,
-                source: new MemoryStream(imageBytes));
+            // Try to upload with public ACL first (for refinement images)
+            var makePublic = folder == "refinements";
             
-            var publicUrl = $"https://storage.googleapis.com/{_bucketName}/{fileName}";
-            
-            _logger.LogInformation("Image uploaded successfully: {Url}", publicUrl);
-            
-            return publicUrl;
+            try
+            {
+                var options = makePublic 
+                    ? new UploadObjectOptions { PredefinedAcl = PredefinedObjectAcl.PublicRead }
+                    : null;
+                
+                var obj = await _storageClient.UploadObjectAsync(
+                    bucket: _bucketName,
+                    objectName: fileName,
+                    contentType: contentType,
+                    source: new MemoryStream(imageBytes),
+                    options: options);
+                
+                var publicUrl = $"https://storage.googleapis.com/{_bucketName}/{fileName}";
+                _logger.LogInformation("Image uploaded successfully with ACL: {Url}", publicUrl);
+                return publicUrl;
+            }
+            catch (Google.GoogleApiException ex) when (ex.Message.Contains("uniform bucket-level access"))
+            {
+                // Bucket uses uniform access, retry without ACL
+                _logger.LogWarning("Bucket uses uniform access, uploading without ACL");
+                
+                var obj = await _storageClient.UploadObjectAsync(
+                    bucket: _bucketName,
+                    objectName: fileName,
+                    contentType: contentType,
+                    source: new MemoryStream(imageBytes));
+                
+                var publicUrl = $"https://storage.googleapis.com/{_bucketName}/{fileName}";
+                _logger.LogInformation("Image uploaded successfully (uniform access): {Url}", publicUrl);
+                return publicUrl;
+            }
         }
         catch (Exception ex)
         {

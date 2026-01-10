@@ -1,6 +1,7 @@
 using MedConnect.API.Data;
 using MedConnect.API.DTOs;
 using MedConnect.API.Models;
+using MedConnect.API.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -15,13 +16,16 @@ public class PrescriptionsController : ControllerBase
 {
     private readonly MedConnectDbContext _context;
     private readonly ILogger<PrescriptionsController> _logger;
+    private readonly IPrescriptionScanService _prescriptionScanService;
     
     public PrescriptionsController(
         MedConnectDbContext context,
-        ILogger<PrescriptionsController> logger)
+        ILogger<PrescriptionsController> logger,
+        IPrescriptionScanService prescriptionScanService)
     {
         _context = context;
         _logger = logger;
+        _prescriptionScanService = prescriptionScanService;
     }
     
     /// <summary>
@@ -32,7 +36,7 @@ public class PrescriptionsController : ControllerBase
     [ProducesResponseType(typeof(PrescriptionResponse), 201)]
     [ProducesResponseType(400)]
     [ProducesResponseType(404)]
-    public async Task<IActionResult> CreatePrescription([FromBody] CreatePrescriptionRequest request)
+    public async Task<IActionResult> CreatePrescription([FromBody] DTOs.CreatePrescriptionRequest request)
     {
         try
         {
@@ -191,7 +195,7 @@ public class PrescriptionsController : ControllerBase
     [Authorize(Roles = "Doctor,Patient")]
     [ProducesResponseType(typeof(PrescriptionResponse), 200)]
     [ProducesResponseType(404)]
-    public async Task<IActionResult> SharePrescription(long id, [FromBody] SharePrescriptionRequest request)
+    public async Task<IActionResult> SharePrescription(long id, [FromBody] DTOs.SharePrescriptionRequest request)
     {
         try
         {
@@ -426,6 +430,35 @@ public class PrescriptionsController : ControllerBase
             (_, _) when current == next => true, // Allow same status
             _ => false
         };
+    }
+
+    /// <summary>
+    /// Refine prescription OCR on selected region using Gemini 2.5 Pro
+    /// </summary>
+    [HttpPost("{id}/refine")]
+    [ProducesResponseType(typeof(ScannedPrescriptionResponse), 200)]
+    [ProducesResponseType(404)]
+    [ProducesResponseType(400)]
+    public async Task<IActionResult> RefinePrescriptionOcr(string id, [FromBody] RefineRegionRequest request)
+    {
+        try
+        {
+            _logger.LogInformation("Refining prescription OCR for {PrescriptionId}", id);
+
+            var result = await _prescriptionScanService.RefinePrescriptionOcrAsync(id, request);
+
+            return Ok(new { success = true, data = result });
+        }
+        catch (ArgumentException ex)
+        {
+            _logger.LogWarning(ex, "Prescription not found: {PrescriptionId}", id);
+            return NotFound(new { error = ex.Message });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error refining prescription OCR for {PrescriptionId}", id);
+            return StatusCode(500, new { error = "Failed to refine prescription", details = ex.Message });
+        }
     }
 }
 

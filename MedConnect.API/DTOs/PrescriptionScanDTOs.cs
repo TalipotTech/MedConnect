@@ -33,14 +33,60 @@ public class ScannedPrescriptionResponse
     public DateTime CreatedAt { get; set; }
 }
 
+public class RefineRegionRequest
+{
+    public RegionCoordinates? Region { get; set; }
+    public bool UseGeminiPro { get; set; } = true;
+}
+
+public class RegionCoordinates
+{
+    public double X { get; set; }
+    public double Y { get; set; }
+    public double Width { get; set; }
+    public double Height { get; set; }
+}
+
 public class OcrDataDto
 {
     public string? DoctorName { get; set; }
     public string? PatientName { get; set; }
-    public int? PatientAge { get; set; }
-    public DateTime? PrescriptionDate { get; set; }
+    public string? PatientAge { get; set; }
+    public string? PatientGender { get; set; }
+    public string? PrescriptionDate { get; set; }
     public string? Diagnosis { get; set; }
     public double Confidence { get; set; }
+    
+    // Enhanced OCR fields
+    [JsonPropertyName("document_type")]
+    public string? DocumentType { get; set; }
+    
+    [JsonPropertyName("doctor_info")]
+    public DoctorInfoDto? DoctorInfo { get; set; }
+    
+    [JsonPropertyName("patient_info")]
+    public PatientInfoDto? PatientInfo { get; set; }
+    
+    [JsonPropertyName("diagnosis_list")]
+    public List<string>? DiagnosisList { get; set; }
+    
+    [JsonPropertyName("lab_tests_requested")]
+    public List<string>? LabTestsRequested { get; set; }
+    
+    [JsonPropertyName("confidence_notes")]
+    public string? ConfidenceNotes { get; set; }
+    
+    [JsonPropertyName("ocr_quality")]
+    public string? OcrQuality { get; set; }
+    
+    [JsonPropertyName("hospital_name")]
+    public string? HospitalName { get; set; }
+    
+    [JsonPropertyName("department")]
+    public string? Department { get; set; }
+
+    [JsonPropertyName("refinement_history")]
+    public List<Dictionary<string, object>>? RefinementHistory { get; set; }
 }
 
 public class MedicineDto
@@ -169,7 +215,7 @@ public class ScannedPrescriptionListItemDto
 {
     public string Id { get; set; } = string.Empty;
     public string? DoctorName { get; set; }
-    public DateTime? PrescriptionDate { get; set; }
+    public string? PrescriptionDate { get; set; }
     public int MedicineCount { get; set; }
     public string Status { get; set; } = "pending";
     public string ImageUrl { get; set; } = string.Empty;
@@ -186,7 +232,7 @@ public class ProviderPrescriptionListDto
     public long? SqlPrescriptionId { get; set; } // SQL Server prescription ID
     public string PatientName { get; set; } = string.Empty;
     public string? PatientPhone { get; set; }
-    public DateTime? PrescriptionDate { get; set; }
+    public string? PrescriptionDate { get; set; }
     public int MedicineCount { get; set; }
     public string Status { get; set; } = "pending";
     public DateTime ReceivedAt { get; set; }

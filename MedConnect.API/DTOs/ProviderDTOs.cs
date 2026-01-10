@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json.Serialization;
 
 namespace MedConnect.API.DTOs;
 
@@ -268,6 +269,8 @@ public class PatientInfoDto
     public string? Name { get; set; }
     public string? Age { get; set; }
     public string? Gender { get; set; }
+    
+    [JsonPropertyName("date_of_visit")]
     public string? DateOfVisit { get; set; }
 }
 
@@ -275,8 +278,20 @@ public class DoctorInfoDto
 {
     public string? Name { get; set; }
     public string? Specialty { get; set; }
+    
+    [JsonPropertyName("hospital_name")]
+    public string? HospitalName { get; set; }
+    
+    public string? Department { get; set; }
+    
+    [JsonPropertyName("clinic_name")]
     public string? ClinicName { get; set; }
+    
+    [JsonPropertyName("clinic_address")]
     public string? ClinicAddress { get; set; }
+    
+    [JsonPropertyName("signature_legible")]
+    public bool? SignatureLegible { get; set; }
 }
 
 public class VitalsDto

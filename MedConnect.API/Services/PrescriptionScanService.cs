@@ -7,6 +7,8 @@ using MongoDB.Driver;
 using Microsoft.EntityFrameworkCore;
 using Dapper;
 using System.Data;
+using SixLabors.ImageSharp;
+using SixLabors.ImageSharp.Processing;
 
 namespace MedConnect.API.Services;
 
@@ -20,6 +22,7 @@ public interface IPrescriptionScanService
     Task<List<ProviderPrescriptionListDto>> GetProviderPrescriptionsAsync(int providerId);
     Task<ShareScannedPrescriptionResponse> SharePrescriptionAsync(string prescriptionId, List<int> providerIds, string? notes);
     Task<bool> UpdatePrescriptionStatusAsync(string prescriptionId, int providerId, string status, string? notes);
+    Task<ScannedPrescriptionResponse> RefinePrescriptionOcrAsync(string prescriptionId, RefineRegionRequest refineRequest);
 }
 
 public class PrescriptionScanService : IPrescriptionScanService
@@ -196,9 +199,15 @@ public class PrescriptionScanService : IPrescriptionScanService
             {
                 try
                 {
+                    int? patientAge = null;
+                    if (int.TryParse(mongoDocument.OcrData.PatientAge, out var age))
+                    {
+                        patientAge = age;
+                    }
+                    
                     var enrichedMedicines = await _medicineService.EnrichMedicinesAsync(
                         medicines, 
-                        mongoDocument.OcrData.PatientAge);
+                        patientAge);
                     
                     var update = Builders<PrescriptionDocument>.Update
                         .Set(p => p.Medicines, enrichedMedicines)
@@ -266,9 +275,15 @@ public class PrescriptionScanService : IPrescriptionScanService
             {
                 try
                 {
+                    int? patientAge = null;
+                    if (int.TryParse(prescription.OcrData.PatientAge, out var age))
+                    {
+                        patientAge = age;
+                    }
+                    
                     var enrichedMedicines = await _medicineService.EnrichMedicinesAsync(
                         medicines, 
-                        prescription.OcrData.PatientAge);
+                        patientAge);
                     
                     var update = Builders<PrescriptionDocument>.Update
                         .Set(p => p.Medicines, enrichedMedicines)
@@ -562,12 +577,14 @@ public class PrescriptionScanService : IPrescriptionScanService
                 {
                     medicines.Add(new MedicineDocument
                     {
-                        Name = med.DrugName ?? med.BrandName ?? "",
+                        // Prefer brand name for display, store generic separately
+                        Name = med.BrandName ?? med.DrugName ?? "Unknown",
+                        GenericName = med.DrugName,
                         Dosage = med.Strength,
                         Frequency = med.Frequency,
                         Duration = med.Duration,
                         Instructions = med.Instructions,
-                        Timing = null // Not in MedicineOcrDto
+                        Timing = med.Timing // Now included in enhanced OCR
                     });
                 }
             }
@@ -582,18 +599,71 @@ public class PrescriptionScanService : IPrescriptionScanService
 
     private OcrDataDocument MapToOcrDocument(dynamic ocrData, string? patientName, string? doctorName = null, string? clinicName = null)
     {
-        return new OcrDataDocument
+        var doc = new OcrDataDocument
         {
             RawText = "",
-            DoctorName = doctorName ?? ocrData.DoctorName,
-            DoctorLicense = null,
-            PatientName = patientName,
-            PatientAge = null,
-            PrescriptionDate = null,
-            Diagnosis = null,
+            Confidence = 0.85,
             Notes = ocrData.AdditionalInstructions ?? ocrData.DietAdvice,
-            Confidence = 0.85
+            
+            // Enhanced OCR fields
+            DocumentType = ocrData.DocumentType,
+            ConfidenceNotes = ocrData.ConfidenceNotes,
+            OcrQuality = ocrData.OcrQuality,
         };
+        
+        // Doctor information (priority: enhanced doctor_info, then parameters, then legacy)
+        if (ocrData.DoctorInfo != null)
+        {
+            doc.DoctorInfo = new DoctorInfoDocument
+            {
+                Name = ocrData.DoctorInfo.Name ?? doctorName,
+                HospitalName = ocrData.DoctorInfo.HospitalName ?? clinicName,
+                Department = ocrData.DoctorInfo.Department,
+                SignatureLegible = ocrData.DoctorInfo.SignatureLegible
+            };
+            doc.DoctorName = ocrData.DoctorInfo.Name ?? doctorName;
+            doc.HospitalName = ocrData.DoctorInfo.HospitalName ?? clinicName;
+            doc.Department = ocrData.DoctorInfo.Department;
+        }
+        else
+        {
+            doc.DoctorName = doctorName ?? ocrData.DoctorName;
+        }
+        
+        // Patient information (priority: enhanced patient_info, then parameters, then legacy)
+        if (ocrData.PatientInfo != null)
+        {
+            doc.PatientInfo = new PatientInfoDocument
+            {
+                Name = ocrData.PatientInfo.Name ?? patientName,
+                Age = ocrData.PatientInfo.Age,
+                Gender = ocrData.PatientInfo.Gender,
+                DateOfVisit = ocrData.PatientInfo.DateOfVisit
+            };
+            doc.PatientName = ocrData.PatientInfo.Name ?? patientName;
+            doc.PatientAge = ocrData.PatientInfo.Age;
+            doc.PatientGender = ocrData.PatientInfo.Gender;
+            doc.PrescriptionDate = ocrData.PatientInfo.DateOfVisit;
+        }
+        else
+        {
+            doc.PatientName = patientName;
+        }
+        
+        // Diagnosis list
+        if (ocrData.Diagnosis != null && ocrData.Diagnosis is IEnumerable<string>)
+        {
+            doc.DiagnosisList = new List<string>(ocrData.Diagnosis);
+            doc.Diagnosis = string.Join(", ", ocrData.Diagnosis);
+        }
+        
+        // Lab tests requested
+        if (ocrData.LabTestsRequested != null && ocrData.LabTestsRequested is IEnumerable<string>)
+        {
+            doc.LabTestsRequested = new List<string>(ocrData.LabTestsRequested);
+        }
+        
+        return doc;
     }
 
     private ScannedPrescriptionResponse MapToResponse(PrescriptionDocument prescription)
@@ -608,9 +678,34 @@ public class PrescriptionScanService : IPrescriptionScanService
                 DoctorName = prescription.OcrData.DoctorName,
                 PatientName = prescription.OcrData.PatientName,
                 PatientAge = prescription.OcrData.PatientAge,
+                PatientGender = prescription.OcrData.PatientGender,
                 PrescriptionDate = prescription.OcrData.PrescriptionDate,
                 Diagnosis = prescription.OcrData.Diagnosis,
-                Confidence = prescription.OcrData.Confidence
+                Confidence = prescription.OcrData.Confidence,
+                
+                // Enhanced OCR fields
+                DocumentType = prescription.OcrData.DocumentType,
+                DoctorInfo = prescription.OcrData.DoctorInfo != null ? new DTOs.DoctorInfoDto
+                {
+                    Name = prescription.OcrData.DoctorInfo.Name,
+                    HospitalName = prescription.OcrData.DoctorInfo.HospitalName,
+                    Department = prescription.OcrData.DoctorInfo.Department,
+                    SignatureLegible = prescription.OcrData.DoctorInfo.SignatureLegible
+                } : null,
+                PatientInfo = prescription.OcrData.PatientInfo != null ? new DTOs.PatientInfoDto
+                {
+                    Name = prescription.OcrData.PatientInfo.Name,
+                    Age = prescription.OcrData.PatientInfo.Age,
+                    Gender = prescription.OcrData.PatientInfo.Gender,
+                    DateOfVisit = prescription.OcrData.PatientInfo.DateOfVisit
+                } : null,
+                DiagnosisList = prescription.OcrData.DiagnosisList,
+                LabTestsRequested = prescription.OcrData.LabTestsRequested,
+                ConfidenceNotes = prescription.OcrData.ConfidenceNotes,
+                OcrQuality = prescription.OcrData.OcrQuality,
+                HospitalName = prescription.OcrData.HospitalName,
+                Department = prescription.OcrData.Department,
+                RefinementHistory = prescription.OcrData.RefinementHistory
             },
             Medicines = prescription.Medicines.Select(m => new MedicineDto
             {
@@ -626,5 +721,172 @@ public class PrescriptionScanService : IPrescriptionScanService
             Status = prescription.Status,
             CreatedAt = prescription.CreatedAt
         };
+    }
+
+    public async Task<ScannedPrescriptionResponse> RefinePrescriptionOcrAsync(string prescriptionId, RefineRegionRequest refineRequest)
+    {
+        try
+        {
+            _logger.LogInformation("Starting prescription refinement for {PrescriptionId}", prescriptionId);
+
+            // Get existing prescription document
+            var prescription = await _prescriptions
+                .Find(p => p.Id == prescriptionId)
+                .FirstOrDefaultAsync();
+
+            if (prescription == null)
+            {
+                throw new ArgumentException($"Prescription not found: {prescriptionId}");
+            }
+
+            // Download the original image from GCS using authenticated storage service
+            var imageUrl = prescription.ImageUrl;
+            
+            _logger.LogInformation("Downloading prescription image from GCS: {ImageUrl}", imageUrl);
+            var fullImageBytes = await _storageService.DownloadImageAsync(imageUrl);
+            
+            if (fullImageBytes == null || fullImageBytes.Length == 0)
+            {
+                throw new InvalidOperationException($"Failed to download image from {imageUrl}");
+            }
+            
+            _logger.LogInformation("Downloaded {ByteCount} bytes from GCS", fullImageBytes.Length);
+
+            byte[] imageToProcess;
+            string? croppedImageUrl = null;
+            bool isRegionRefinement = refineRequest.Region != null && 
+                                       (refineRequest.Region.Width > 0 && refineRequest.Region.Height > 0);
+
+            if (isRegionRefinement)
+            {
+                // Crop the image based on region coordinates
+                _logger.LogInformation("Cropping image to region: X={X}, Y={Y}, W={Width}, H={Height}", 
+                    refineRequest.Region!.X, refineRequest.Region.Y, 
+                    refineRequest.Region.Width, refineRequest.Region.Height);
+
+                using var image = Image.Load(fullImageBytes);
+                
+                // Clamp coordinates to image bounds
+                var x = (int)Math.Max(0, Math.Min(refineRequest.Region.X, image.Width));
+                var y = (int)Math.Max(0, Math.Min(refineRequest.Region.Y, image.Height));
+                var width = (int)Math.Max(1, Math.Min(refineRequest.Region.Width, image.Width - x));
+                var height = (int)Math.Max(1, Math.Min(refineRequest.Region.Height, image.Height - y));
+
+                var cropRect = new Rectangle(x, y, width, height);
+                image.Mutate(ctx => ctx.Crop(cropRect));
+
+                // Save cropped image to memory
+                using var ms = new MemoryStream();
+                await image.SaveAsJpegAsync(ms);
+                imageToProcess = ms.ToArray();
+
+                // Upload cropped image to GCS for history reference
+                var croppedFileName = $"refinements/{prescriptionId}_{DateTime.UtcNow:yyyyMMddHHmmss}_crop.jpg";
+                croppedImageUrl = await _storageService.UploadImageAsync(imageToProcess, "image/jpeg", "refinements");
+                
+                _logger.LogInformation("Cropped image uploaded to: {CroppedImageUrl}", croppedImageUrl);
+            }
+            else
+            {
+                // Process whole image
+                _logger.LogInformation("Processing whole image (no region specified)");
+                imageToProcess = fullImageBytes;
+            }
+
+            var model = refineRequest.UseGeminiPro ? "gemini-2.5-pro" : "gemini-2.5-flash";
+            _logger.LogInformation("Calling OCR service with model: {Model}, Image size: {Size} bytes", model, imageToProcess.Length);
+            
+            var refinedOcrData = await _ocrService.ExtractPrescriptionDataAsync(imageToProcess, "image/jpeg", model);
+            
+            _logger.LogInformation("OCR completed. Medicines found: {Count}", refinedOcrData.Medicines?.Count ?? 0);
+            if (refinedOcrData.Medicines != null && refinedOcrData.Medicines.Any())
+            {
+                _logger.LogInformation("First medicine: {Medicine}", refinedOcrData.Medicines.First().BrandName ?? refinedOcrData.Medicines.First().DrugName);
+            }
+
+            // Store refinement in history
+            var refinementHistory = prescription.OcrData.RefinementHistory ?? new List<Dictionary<string, object>>();
+            
+            var refinedMedicines = refinedOcrData.Medicines?.Select(m => new Dictionary<string, object>
+            {
+                ["brandName"] = m.BrandName ?? string.Empty,
+                ["drugName"] = m.DrugName ?? string.Empty,
+                ["dosage"] = m.Strength ?? string.Empty,
+                ["frequency"] = m.Frequency ?? string.Empty
+            }).ToList() ?? new List<Dictionary<string, object>>();
+            
+            _logger.LogInformation("Refined medicines for history: {Count}", refinedMedicines.Count);
+
+            var historyEntry = new Dictionary<string, object>
+            {
+                ["timestamp"] = DateTime.UtcNow.ToString("o"),
+                ["model"] = model,
+                ["refinementType"] = isRegionRefinement ? "selection" : "wholeImage",
+                ["extractedMedicines"] = refinedMedicines,
+                ["notes"] = isRegionRefinement 
+                    ? $"Refined selected region using {model}" 
+                    : $"Refined whole image using {model}"
+            };
+
+            // Add region info only for selection refinements
+            if (isRegionRefinement)
+            {
+                historyEntry["region"] = new Dictionary<string, object>
+                {
+                    ["x"] = refineRequest.Region!.X,
+                    ["y"] = refineRequest.Region.Y,
+                    ["width"] = refineRequest.Region.Width,
+                    ["height"] = refineRequest.Region.Height
+                };
+                
+                if (!string.IsNullOrEmpty(croppedImageUrl))
+                {
+                    // Try to generate a signed URL, fall back to regular URL if it fails
+                    try
+                    {
+                        var signedUrl = _storageService.GetSignedUrl(croppedImageUrl, expirationMinutes: 7 * 24 * 60);
+                        historyEntry["croppedImageUrl"] = signedUrl;
+                        _logger.LogInformation("Generated signed URL for cropped image (7 days expiration)");
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogWarning(ex, "Failed to generate signed URL, using regular URL instead");
+                        historyEntry["croppedImageUrl"] = croppedImageUrl;
+                    }
+                }
+            }
+
+            refinementHistory.Add(historyEntry);
+
+            // Update prescription - only update refinement history, keep original scan data intact
+            var updateBuilder = Builders<PrescriptionDocument>.Update;
+            var updates = new List<UpdateDefinition<PrescriptionDocument>>();
+
+            // Update refinement history only - do NOT update main medicines or doctor info
+            // This preserves the original full-image scan data
+            prescription.OcrData.RefinementHistory = refinementHistory;
+            updates.Add(updateBuilder.Set(p => p.OcrData.RefinementHistory, refinementHistory));
+            updates.Add(updateBuilder.Set(p => p.UpdatedAt, DateTime.UtcNow));
+
+            // Apply all updates
+            if (updates.Any())
+            {
+                var combinedUpdate = updateBuilder.Combine(updates);
+                await _prescriptions.UpdateOneAsync(
+                    p => p.Id == prescriptionId,
+                    combinedUpdate
+                );
+            }
+
+            _logger.LogInformation("Prescription refinement completed for {PrescriptionId} using {Model}", prescriptionId, model);
+
+            // Return updated prescription
+            return await GetPrescriptionByIdAsync(prescriptionId);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error refining prescription OCR for {PrescriptionId}", prescriptionId);
+            throw;
+        }
     }
 }
