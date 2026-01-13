@@ -59,6 +59,7 @@ public class UserInfo
 
 public enum UserRole
 {
+    Admin,
     Doctor,
     Patient,
     Pharmacy,

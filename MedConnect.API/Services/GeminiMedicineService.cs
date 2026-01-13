@@ -124,28 +124,68 @@ public class GeminiMedicineService : IGeminiMedicineService
     {
         try
         {
-            var keyFilePath = _configuration["GCP:ServiceAccountKeyPath"] 
-                ?? throw new Exception("GCP:ServiceAccountKeyPath not configured");
-
-            // Convert to absolute path if relative
-            if (!Path.IsPathRooted(keyFilePath))
-            {
-                keyFilePath = Path.Combine(Directory.GetCurrentDirectory(), keyFilePath);
-            }
-
-            _logger.LogInformation("Looking for GCP service account key at: {KeyPath}", keyFilePath);
-
-            if (!File.Exists(keyFilePath))
-            {
-                throw new FileNotFoundException($"Service account key file not found: {keyFilePath}");
-            }
-
-            _logger.LogInformation("Loading GCP credentials from: {KeyPath}", keyFilePath);
+            _logger.LogInformation("Attempting to get GCP access token using Application Default Credentials");
             
-            var credential = GoogleCredential.FromFile(keyFilePath)
-                .CreateScoped("https://www.googleapis.com/auth/cloud-platform");
+            GoogleCredential credential;
+            
+            // First try to use Application Default Credentials (gcloud auth application-default login)
+            try
+            {
+                credential = await GoogleCredential.GetApplicationDefaultAsync();
+                credential = credential.CreateScoped("https://www.googleapis.com/auth/cloud-platform");
+                _logger.LogInformation("Successfully loaded Application Default Credentials");
+            }
+            catch (Exception adcEx)
+            {
+                _logger.LogWarning(adcEx, "Failed to load Application Default Credentials, trying service account key file");
+                
+                // Fallback to service account key file
+                var keyFilePath = _configuration["GCP:ServiceAccountKeyPath"];
+                
+                if (string.IsNullOrEmpty(keyFilePath))
+                {
+                    throw new Exception("GCP authentication failed: Application Default Credentials not available and GCP:ServiceAccountKeyPath not configured");
+                }
 
-            var token = await credential.UnderlyingCredential.GetAccessTokenForRequestAsync();
+                // Convert to absolute path if relative
+                if (!Path.IsPathRooted(keyFilePath))
+                {
+                    keyFilePath = Path.Combine(Directory.GetCurrentDirectory(), keyFilePath);
+                }
+
+                _logger.LogInformation("Looking for GCP service account key at: {KeyPath}", keyFilePath);
+
+                if (!File.Exists(keyFilePath))
+                {
+                    throw new FileNotFoundException($"Service account key file not found: {keyFilePath}");
+                }
+
+                _logger.LogInformation("Loading GCP credentials from: {KeyPath}", keyFilePath);
+                
+                try
+                {
+                    credential = GoogleCredential.FromFile(keyFilePath)
+                        .CreateScoped("https://www.googleapis.com/auth/cloud-platform");
+                    _logger.LogInformation("Successfully loaded GCP credentials from file");
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "Failed to load credentials from file: {KeyPath}", keyFilePath);
+                    throw new Exception($"Failed to load GCP credentials from {keyFilePath}: {ex.Message}", ex);
+                }
+            }
+
+            string token;
+            try
+            {
+                token = await credential.UnderlyingCredential.GetAccessTokenForRequestAsync();
+                _logger.LogInformation("Successfully obtained access token from credential");
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Failed to get access token from credential");
+                throw new Exception($"Failed to get access token: {ex.Message}", ex);
+            }
             
             if (string.IsNullOrEmpty(token))
             {

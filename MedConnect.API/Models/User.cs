@@ -38,6 +38,7 @@ public class User
 
 public enum UserRole
 {
+    Admin,
     Doctor,
     Patient,
     Pharmacy,

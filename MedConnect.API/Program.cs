@@ -298,6 +298,9 @@ builder.Services.AddScoped<MedConnect.API.Repositories.IBasicMedicineCacheReposi
 // Prescription & Medicine Services
 builder.Services.AddScoped<MedConnect.API.Services.IMedicineInfoService, MedConnect.API.Services.MedicineInfoService>();
 builder.Services.AddScoped<MedConnect.API.Services.IPrescriptionScanService, MedConnect.API.Services.PrescriptionScanService>();
+
+// Doctor-Specific Services (Organized in separate folder)
+builder.Services.AddScoped<MedConnect.API.Services.Doctor.IDoctorPrescriptionService, MedConnect.API.Services.Doctor.DoctorPrescriptionService>();
 builder.Services.AddScoped<MedConnect.API.Services.IAiChatService, MedConnect.API.Services.AiChatService>();
 
 // AI Medicine & Health Analysis Services

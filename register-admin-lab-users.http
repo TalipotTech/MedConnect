@@ -1,0 +1,49 @@
+### Register Admin User
+POST http://localhost:5000/api/auth/register
+Content-Type: application/json
+
+{
+  "phone": "+919999999999",
+  "password": "Admin@123",
+  "role": "Admin"
+}
+
+###
+
+### Register Lab User
+POST http://localhost:5000/api/auth/register
+Content-Type: application/json
+
+{
+  "phone": "+918888888888",
+  "password": "Lab@123",
+  "role": "Lab"
+}
+
+###
+
+### Login as Admin
+POST http://localhost:5000/api/auth/login
+Content-Type: application/json
+
+{
+  "phone": "+919999999999",
+  "password": "Admin@123"
+}
+
+###
+
+### Login as Lab
+POST http://localhost:5000/api/auth/login
+Content-Type: application/json
+
+{
+  "phone": "+918888888888",
+  "password": "Lab@123"
+}
+
+###
+
+### Verify Users Created
+# Run this in SQL Server after registration
+# SELECT Phone, Role, IsActive, IsVerified, CreatedAt FROM Users WHERE Role IN ('Admin', 'Lab')

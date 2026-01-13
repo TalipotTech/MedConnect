@@ -107,7 +107,7 @@ public class PatientsController : ControllerBase
     }
     
     /// <summary>
-    /// Search patients by phone or name (for doctors). Empty query returns all patients.
+    /// Search patients by phone or name (for doctors). Returns only patients with consultations by the logged-in doctor.
     /// </summary>
     [HttpGet("search")]
     [Authorize(Roles = "Doctor")]
@@ -116,7 +116,28 @@ public class PatientsController : ControllerBase
     {
         try
         {
-            IQueryable<Patient> patientsQuery = _context.Patients;
+            // Get the logged-in doctor's ID
+            var userIdClaim = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+            if (string.IsNullOrEmpty(userIdClaim) || !long.TryParse(userIdClaim, out var userId))
+            {
+                return Unauthorized(new { error = "Invalid user ID" });
+            }
+
+            // Get the doctor profile ID
+            var doctor = await _context.Doctors.FirstOrDefaultAsync(d => d.UserId == userId);
+            if (doctor == null)
+            {
+                return NotFound(new { error = "Doctor profile not found" });
+            }
+
+            // Get patient IDs that have consultations with this doctor
+            var patientIdsWithConsultations = _context.Consultations
+                .Where(c => c.DoctorId == doctor.Id)
+                .Select(c => c.PatientId)
+                .Distinct();
+
+            IQueryable<Patient> patientsQuery = _context.Patients
+                .Where(p => patientIdsWithConsultations.Contains(p.Id));
             
             // If query is provided, filter by phone or name
             if (!string.IsNullOrWhiteSpace(query))

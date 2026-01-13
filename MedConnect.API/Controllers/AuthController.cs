@@ -78,7 +78,7 @@ public class AuthController : ControllerBase
             
             if (userRole == Models.UserRole.Doctor)
             {
-                var doctor = new Doctor
+                var doctor = new Models.Doctor
                 {
                     UserId = user.Id,
                     FullName = request.FullName,
