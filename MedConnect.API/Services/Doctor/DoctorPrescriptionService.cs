@@ -1,4 +1,4 @@
-using MedConnect.API.DTOs;
+﻿using MedConnect.API.DTOs;
 using MedConnect.API.Models;
 using MedConnect.API.Models.MongoDB;
 using MedConnect.API.Data;
@@ -280,7 +280,7 @@ public class DoctorPrescriptionService : IDoctorPrescriptionService
             var historyEntry = new Dictionary<string, object>
             {
                 ["timestamp"] = DateTime.UtcNow.ToString("o"),
-                ["model"] = "claude-opus-4",
+                ["model"] = model,
                 ["refinementType"] = isRegionRefinement ? "selection" : "wholeImage",
                 ["extractedMedicines"] = refinedMedicines,
                 ["notes"] = isRegionRefinement

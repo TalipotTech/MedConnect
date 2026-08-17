@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 using System.Text.Json;
 using MedConnect.API.Models;
 using MedConnect.API.DTOs;
@@ -131,7 +131,7 @@ public class HealthAnalysisService : IHealthAnalysisService
     {
         try
         {
-            var modelName = _configuration["Claude:Model"] ?? "claude-opus-4-20250514";
+            var modelName = _configuration["Claude:Model"] ?? "claude-opus-4-8";
 
             var request = new
             {

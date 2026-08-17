@@ -1,4 +1,4 @@
-using MedConnect.API.Models.MongoDB;
+﻿using MedConnect.API.Models.MongoDB;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -36,7 +36,7 @@ public class AiDiagnosisService : IAiDiagnosisService
             ?? throw new InvalidOperationException("Claude API key not configured");
         
         // Use latest Claude Sonnet model for medical accuracy
-        _modelName = configuration["Claude:DiagnosisModel"] ?? "claude-3-5-sonnet-20241022";
+        _modelName = configuration["Claude:DiagnosisModel"] ?? "claude-sonnet-4-6";
         
         _httpClient.Timeout = TimeSpan.FromMinutes(3);
         _httpClient.DefaultRequestHeaders.Add("x-api-key", _apiKey);

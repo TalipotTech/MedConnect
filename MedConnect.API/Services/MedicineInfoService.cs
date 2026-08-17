@@ -1,4 +1,4 @@
-using MedConnect.API.DTOs;
+﻿using MedConnect.API.DTOs;
 using MedConnect.API.Models.MongoDB;
 using MedConnect.API.Models;
 using MedConnect.API.Repositories;
@@ -382,7 +382,7 @@ IMPORTANT: Output ONLY valid, complete JSON. No markdown, no code blocks, no ext
             if (modelConfig.Provider == "claude")
             {
                 _logger.LogInformation("Using Claude model: {ModelName}", modelConfig.Name);
-                jsonResponse = await _claudeService.ChatWithContextAsync("", prompt, null, maxTokens: modelConfig.MaxTokens);
+                jsonResponse = await _claudeService.ChatWithContextAsync("", prompt, null, maxTokens: modelConfig.MaxTokens, model: modelConfig.Name);
             }
             else if (modelConfig.Provider == "gemini")
             {
@@ -426,8 +426,8 @@ IMPORTANT: Output ONLY valid, complete JSON. No markdown, no code blocks, no ext
                 var cachedVersion = await _enhancedCacheRepository.SaveOrUpdateAsync(
                     medicineName,
                     bsonDoc,
-                    "Claude-Sonnet-4",
-                    "claude-sonnet-4-20250514"
+                    modelConfig.Provider == "claude" ? "Claude" : "Gemini",
+                    modelConfig.Name
                 );
                 
                 medicineInfo.CachedVersion = cachedVersion.Version;
@@ -507,7 +507,7 @@ IMPORTANT: Output ONLY valid, complete JSON. No markdown, no code blocks, no ext
             if (modelConfig.Provider == "claude")
             {
                 _logger.LogInformation("Using Claude model: {ModelName}", modelConfig.Name);
-                jsonResponse = await _claudeService.ChatWithContextAsync("", prompt, null, maxTokens: modelConfig.MaxTokens);
+                jsonResponse = await _claudeService.ChatWithContextAsync("", prompt, null, maxTokens: modelConfig.MaxTokens, model: modelConfig.Name);
             }
             else if (modelConfig.Provider == "gemini")
             {

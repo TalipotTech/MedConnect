@@ -1,4 +1,4 @@
-using MedConnect.API.DTOs;
+﻿using MedConnect.API.DTOs;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -13,7 +13,7 @@ namespace MedConnect.API.Services;
 public interface IClaudeAiService
 {
     Task<List<MedicineEnrichedInfo>> GetMedicineInformationAsync(List<MedicationDto> medications);
-    Task<string> ChatWithContextAsync(string prescriptionContext, string userMessage, List<ChatMessageDto>? chatHistory = null, int maxTokens = 1024);
+    Task<string> ChatWithContextAsync(string prescriptionContext, string userMessage, List<ChatMessageDto>? chatHistory = null, int maxTokens = 1024, string? model = null);
 }
 
 public class ClaudeAiService : IClaudeAiService
@@ -38,7 +38,7 @@ public class ClaudeAiService : IClaudeAiService
         _apiKey = configuration["Claude:ApiKey"] 
             ?? throw new InvalidOperationException("Claude API key not configured");
         
-        _modelName = configuration["Claude:Model"] ?? "claude-3-5-sonnet-20241022";
+        _modelName = configuration["Claude:Model"] ?? "claude-haiku-4-5";
         
         // Set extended timeout for comprehensive medicine queries (up to 5 minutes)
         _httpClient.Timeout = TimeSpan.FromMinutes(5);
@@ -173,8 +173,9 @@ IMPORTANT RULES:
         }
     }
 
-    public async Task<string> ChatWithContextAsync(string prescriptionContext, string userMessage, List<ChatMessageDto>? chatHistory = null, int maxTokens = 1024)
+    public async Task<string> ChatWithContextAsync(string prescriptionContext, string userMessage, List<ChatMessageDto>? chatHistory = null, int maxTokens = 1024, string? model = null)
     {
+        var modelName = string.IsNullOrWhiteSpace(model) ? _modelName : model;
         try
         {
             var systemPrompt = $@"You are an expert pharmaceutical assistant helping a pharmacist understand a prescription and answer medication-related questions.
@@ -223,7 +224,7 @@ Keep responses concise (2-3 paragraphs) unless asked for detailed information.";
 
             var requestBody = new
             {
-                model = _modelName,
+                model = modelName,
                 max_tokens = maxTokens,
                 temperature = 0.7,
                 system = fullSystemPrompt,

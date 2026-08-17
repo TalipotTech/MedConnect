@@ -1,4 +1,4 @@
-using MedConnect.API.Models.MongoDB;
+﻿using MedConnect.API.Models.MongoDB;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -29,7 +29,7 @@ public class ClaudeDiagnosisService : IAiDiagnosisService
         
         _apiKey = configuration["Claude:ApiKey"] 
             ?? throw new InvalidOperationException("Claude API Key not configured");
-        _model = configuration["Claude:DiagnosisModel"] ?? "claude-3-5-sonnet-20241022";
+        _model = configuration["Claude:DiagnosisModel"] ?? "claude-sonnet-4-6";
         
         _logger.LogInformation("ClaudeDiagnosisService initialized with model: {Model}", _model);
     }

@@ -1,4 +1,4 @@
-using System.ComponentModel.DataAnnotations;
+﻿using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 using Microsoft.EntityFrameworkCore;
 
@@ -92,7 +92,7 @@ public class DiagnosisVersion
     public int ImageCount { get; set; } = 0;
     
     /// <summary>
-    /// AI Model used for diagnosis suggestions (claude-3-5-sonnet-20241022, etc.)
+    /// AI Model used for diagnosis suggestions (claude-sonnet-4-6, etc.)
     /// </summary>
     [MaxLength(100)]
     public string? AiModelUsed { get; set; }
