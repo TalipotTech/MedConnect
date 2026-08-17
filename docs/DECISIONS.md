@@ -1,0 +1,78 @@
+# DECISIONS.md — append-only decision log (agent + human shared memory)
+
+> Every AI agent (Claude Code, Copilot, future tools) appends here when a non-trivial
+> choice is made. Never edit or delete past entries — append corrections instead.
+> Format: date · decision · why · alternatives rejected · revisit-when.
+
+---
+
+## 2026-08-16 · Restart baseline decisions (pre-coded, from planning sessions)
+
+**1. Database: migrate back to PostgreSQL (from SQL Server)**
+- Why: zero production data = cheapest possible migration moment; SQL Server was chosen only for HIMS integration, now done via REST instead of shared DB; Postgres is free, light (256MB vs 2GB+ containers), first-class on Railway and every future cloud.
+- Rejected: staying on SQL Server (licensing + hosting cost, weak Railway fit); Azure SQL free tier (adds a second cloud account for no product reason).
+- Revisit when: a client demands SQL Server co-location — `Database:Provider` flag makes that a config change.
+
+**2. AI transport: Gemini API key mode (from Vertex AI)**
+- Why: identical models/prompts/output; removes GCP project + billing account dependency (the thing that killed the project); free tier covers testing.
+- Rejected: keeping Vertex (requires GCP billing); switching OCR vendor (no quality reason — Gemini is top-tier for handwriting per our 2025 comparison).
+- Revisit when: enterprise needs (VPC, data residency, tuning) — `Gemini:Mode=VertexAi` path preserved.
+
+**3. Hosting: Railway (API + Postgres + volume), Vercel/Netlify (Flutter web)**
+- Why: Railway plan already paid for; env-var config keeps binaries cloud-portable; Vercel fixes the PWA cache-staleness problem (hashed assets) that App Engine's no-store hack fought.
+- Rejected: new GCP project (billing risk repeat), Azure fresh start (third billing relationship; only pull was managed SQL Server, mooted by decision 1).
+- Revisit when: real scale/revenue — Dockerized app moves to Cloud Run / Container Apps in a weekend; `deploy/gcp/` preserved as the return path.
+
+**4. Storage: pluggable IFileStorage — Local volume now, GCS/R2 selectable**
+- Why: kills the public-GCS-bucket problem (prescription images were world-readable); Railway volume is fine for current scale; proxy-through-API pattern already exists (ImagesController).
+- Revisit when: multi-instance scaling or CDN needs → R2 (10GB free, S3 API).
+
+**5. HIMS stays separate, on SQL Server, integrated via REST only**
+- Why: it's the revenue product being sold (WPF build for Dr Vinod in progress); shared-DB coupling breaks with the second client.
+
+**6. Mediscribe: frozen as a product; its patient chat UI will be absorbed into suhamai.com against this API**
+- Why: AI Studio build has client-side API key + Firestore, not productionizable as-is; two brands split marketing; the valuable part (Malayalam voice triage → doctor/pharmacy suggestions) becomes suhamai.com's front page in Phase 5.
+
+**7. Known-compromised secrets acknowledged, rotation deferred to the Phase 5 security sprint**
+- All credentials in git history (DB, Mongo, JWT key, Claude key) are treated as burned. New deployments use NEW values via env vars/user-secrets only. Hard gate: security sprint completes before any public marketing.
+
+---
+
+<!-- Agents: append new entries below this line -->
+
+## 2026-08-17 · Phase 0.1 inventory complete — no new decisions; constraints discovered (see `docs/RUNBOOK.md`)
+
+- **Confirmed** decisions 1–4 above are consistent with the code: `Database:Provider` exists but is never read; `Program.cs` hard-wires `UseSqlServer` and (Production only) rewrites the connection string for an in-container Cloud SQL Proxy — Phase 1.2 must replace that block, and Railway will run as `Production`.
+- **Constraint for Phase 1**: T-SQL lives in more places than the Dapper repos — `Services/DatabaseSeeder.cs` is raw T-SQL (`IF NOT EXISTS`, `[brackets]`, `GETUTCDATE()`) and only seeds Doctor + Pharmacy; add it to the Dapper audit (1.4) and rewrite provider-neutral (or EF-based) so all 5 test roles seed on Postgres.
+- **Constraint for Phase 0.8**: `Claude:Models:*` in appsettings is never read — `AiModelConfigService.cs` hardcodes the retired catalog; `MedicineInfoService.cs:430` hardcodes `claude-sonnet-4-20250514`. Fix must touch code, not just config.
+- **Constraint for Phase 4.4**: `CORS:AllowedOrigins` config is never read (origins hardcoded in the App Engine workaround middleware). `.env.example` uses `Cors__`; real section is `CORS` — align to `CORS__AllowedOrigins__N`.
+- **Kept as-is (per CLAUDE.md §6)**: the uncommitted Jan 18–21 `Flexible*Converter` additions in `EnhancedMedicineDTOs.cs` and the AuthController JWT-refresh hardening; the hand-rolled CORS middleware is archived (not deleted) in Phase 4.4.
+- **Housekeeping deferred to its own task**: `repopack-output.txt`, ~28 MB stray built JS under `medconnect_app/`, `MedConnect.API/main_url_check.js`.
+
+## 2026-08-17 · Phase 0.2 decisions (human)
+
+**8. Phase 0 stays on SQL Server, minimal effort; T-SQL seeder used AS-IS**
+- Why: Phase 0 is only a baseline walkthrough; Doctor + Pharmacy seeded users are enough. Extending the T-SQL seeder would be throwaway work.
+- Consequence: Phase 1 adds step 1.5b — idempotent C# seeder on the EF model + the app's BCrypt hasher, all 5 roles, provider-neutral; the T-SQL script moves to `Migrations_SqlServer_Archive/`. Seeder removed from the Dapper audit scope (1.4).
+- Rejected: fixing the seeder now (double work); switching Phase 0 straight to Postgres (loses the "see it work unchanged" baseline).
+
+**9. `.env.example` CORS key casing changed `Cors__` → `CORS__` — cosmetic only**
+- .NET configuration binding is case-insensitive, so `Cors__AllowedOrigins__0` would have bound to the `CORS` section anyway. Changed purely so the example visually matches `appsettings.json`. Not a bug.
+
+**10. `docker-compose.local.yml` — SQL Server 2022 Developer edition, host port 51433**
+- Why 51433: matches the committed `ConnectionStrings:SqlServer` default (`127.0.0.1,51433`), so Phase 0.3's user-secret only has to change credentials, not host/port; also avoids clashing with any local SQL Server on 1433 (the historical reason the proxy moved to 51433).
+- Image `mcr.microsoft.com/mssql/server:2022-latest`, `ACCEPT_EULA=Y`, `MSSQL_PID=Developer` (free for dev). Password from `.env` (`SQLSERVER_SA_PASSWORD`), named volume for persistence, healthcheck via `sqlcmd`.
+- Revisit: Phase 1.5 adds a `postgres:16` service to the same file; the `db` SQL Server service stays (flag-selectable) per CLAUDE.md §3.
+
+**11. Phase 0.4 — EF migration 4 applied by hand-written SQL, not by fixing the migration**
+- Problem: `20251225110840_ChangeProviderIdToInt` uses `AlterColumn` Guid→int IDENTITY; EF SqlServer provider throws for both `database update` and `migrations script`. The original team applied it manually (`database/ChangeProviderIdToInt.sql`), but that script fails on a fresh DB because the dependent indexes (`IX_provider_patient_links_ProviderId_PatientId`, `IX_prescription_refs_ProviderId`) still exist after migrations 1–3.
+- Decision: add `database/ChangeProviderIdToInt_fresh_db.sql` (new file; original left untouched) that drops/recreates those indexes, restores `IX_providers_UserId` **unique** + `IX_providers_City_BusinessType` (the old script silently dropped both), transcribes the migration's two `CreateTable`s (`JsonDocs`, `provider_prescriptions`), and stamps `__EFMigrationsHistory`. Then EF applies 5–6.
+- Rejected: editing the migration `.cs` (CLAUDE.md §3 — SQL Server migrations are archived as-is in Phase 1; rewriting history for a provider we're leaving is wasted effort); squashing migrations (same reason).
+- Revisit: never — Phase 1 generates a fresh Npgsql initial migration and this is moot.
+
+**12. Phase 0.7 — Flutter app did not compile; two minimal fixes applied. `medconnect_app/lib/` found to be git-ignored — OPEN**
+- Fixes (agent, minimal, convention-following; see RUNBOOK §1c): `prescription_repository.dart` logger call → existing `appLogger` singleton; `prescription_list_screen.dart` String-id → int-param mismatch → navigate to `/prescription/view/{id}` like the pharmacy list does. Rejected: adding a static `AppLogger.error` overload (touches shared code for one caller); `int.parse` hack (would 404 — ids are Mongo ObjectIds).
+- ✅ **RESOLVED 2026-08-17** (human-approved): root `.gitignore:15` (`lib/`), `:35/154` (`images/`), `:46` (`*.json`), `:102` (`[Dd]ebug/`) were excluding the Flutter source, brand assets, `web/manifest.json`, macOS `AppIcon` `Contents.json`, `android/app/src/debug/`, `MedConnect.API/Properties/launchSettings.json` and `appsettings.Development.json`. Fixed with directory+contents negations appended after the offending rules. Commits: `3f8cfcc` (.gitignore fix), `3ae38a0` (Flutter source snapshot — 101 files / 95 .dart, excluding the two fixed files), `579f56f` (the two compile fixes). `flutter build web --release` verified from the tracked tree. **Deliberately still ignored**: `MedConnect.API/appsettings.json` (holds burned secrets — it has *never* been in git; a secret-free version must be authored and committed in the API config chunk), `cors-config.json`, `*-sa-key.json`, `key.properties`/keystore. Un-ignored but not yet committed (belong to later chunks): `launchSettings.json`, `appsettings.Development.json`, `claudemedanalysissample/**/flutter/lib/`, `docs/legacy-specs/**/flutter/lib/`.
+- Verification method: Python Playwright + headed Chrome (in-app browser pane cannot render Flutter; Chrome extension not connected). Script in session scratchpad; not added to repo.
+
+**MIGRATION_PLAN scope corrections applied same day** (from Phase 0.1 findings): 0.8 reworded (code change in `AiModelConfigService`), 1.2 (`Database:Provider` never read → implement), 1.4b new (`IDbConnectionFactory` for the 4 Dapper repos), 4.4 (remove/flag-gate the `IsProduction()` Cloud-SQL-Proxy connection-string rewrite; Railway runs as Production).

@@ -1,0 +1,66 @@
+# MIGRATION_PLAN.md — MedConnect restart
+
+> Status legend: ⬜ pending · 🔄 in progress · ✅ done · ⏭️ deferred
+> The agent updates this file as steps complete. **Active phase: 0**
+
+## Phase 0 — Run locally again (SQL Server, zero code change)
+
+Goal: see the app work after the 7-month gap. Cloud SQL is gone (billing), so the DB is fresh + seeded.
+
+- ✅ 0.1 Inventory: agent explores repo, produces `docs/RUNBOOK.md` (how to run, what exists, gaps found) — done 2026-08-17
+- ✅ 0.2 `docker-compose.local.yml`: SQL Server 2022 container (dev password via `.env`, git-ignored) — done 2026-08-17; container `medconnect-sqlserver` healthy on host port 51433 (see DECISIONS #10)
+- ✅ 0.3 Point local connection string at the container (user-secrets / `.env`, NOT appsettings.json edits) — done 2026-08-17: `dotnet user-secrets init` (csproj gained `<UserSecretsId>`), `ConnectionStrings:SqlServer` → `127.0.0.1,51433` / `sa` / `.env` password, all other options identical to the committed string
+- ✅ 0.4 `dotnet ef database update` → schema created; existing T-SQL `DatabaseSeeder` runs AS-IS (Doctor + Pharmacy only — do NOT extend it); register Admin/Lab/Patient manually via `POST /api/auth/register` for the walkthrough — done 2026-08-17. Gotcha: migration 4 must be applied by hand via new `database/ChangeProviderIdToInt_fresh_db.sql` (see RUNBOOK §1b, DECISIONS #11); all 6 migrations now applied, 5 users exist
+- ⬜ 0.5 Wire local AI keys via user-secrets: `Claude:ApiKey` (new key), `Gemini` temporarily still Vertex OR skip OCR testing until Phase 2
+- ✅ 0.6 API runs at :5000, Swagger loads, `/health` OK — verified 2026-08-17 (`/health` → 200 Healthy; `POST /api/auth/login` → 200 for all 5 roles). Note: done before 0.5 — no AI keys set yet, so AI endpoints will still fail
+- ✅ 0.7 Flutter web runs, Quick Login works for all 5 roles, walk through each dashboard — done 2026-08-17 (all 5 land on the right dashboard, 0 console errors). Required 2 minimal compile fixes (app did not build) — RUNBOOK §1c. 🔴 Discovered `medconnect_app/lib/` is git-ignored/untracked (`.gitignore:15`) — **decision pending** (DECISIONS #12)
+- ⬜ 0.8 Fix retired Claude model IDs — **this is a code change, not just config**: `Services/AiModelConfigService.cs` hardcodes the retired catalog (`claude-3-haiku-20240307`, `claude-3-sonnet-20240229`, `claude-3-opus-20240229`) and `Claude:Models:*` in appsettings is never read. Update the catalog to current model IDs (verify names at docs.claude.com) AND make `AiModelConfigService` read `Claude:Models:*` from config with the (updated) hardcoded values as fallback. Also update `Claude:Model` / `Claude:DiagnosisModel` in appsettings and grep the whole repo for `claude-3` literals (`ClaudeUsageMonitorService` pricing table, `MedicineInfoService.cs:430`, service-constructor fallbacks).
+- ⬜ 0.9 Feature audit: reconcile spec docs against actual code → `docs/FEATURE_AUDIT.md` (see Prompt 0.6)
+- ⬜ 0.10 Write findings (what's broken/forgotten) into `docs/RUNBOOK.md`
+
+## Phase 1 — PostgreSQL migration
+
+- ⬜ 1.1 Add `Npgsql.EntityFrameworkCore.PostgreSQL`; keep `Microsoft.EntityFrameworkCore.SqlServer` referenced
+- ⬜ 1.2 `Database:Provider` config flag — **currently declared in appsettings but NEVER READ anywhere**. Implement reading it: `UseNpgsql`/`UseSqlServer` switch in `Program.cs` + design-time factory (this is new handling, not an extension of existing handling)
+- ⬜ 1.3 Archive SQL Server migrations → `Migrations_SqlServer_Archive/` (csproj `<Compile Remove>`); generate fresh Npgsql initial migration. The T-SQL `Services/DatabaseSeeder.cs` moves to `Migrations_SqlServer_Archive/` too (see 1.5b)
+- ⬜ 1.4 Audit Dapper repositories for T-SQL-isms → file-by-file checklist in `docs/DAPPER_AUDIT.md` (scope: `Repositories/ProviderRepository.cs`, `Repositories/CommonRepositories.cs` ×3 repos, `EnhancedMedicineCacheRepository.cs`, `BasicMedicineCacheRepository.cs`; the seeder is **out of scope** — replaced in 1.5b)
+      (look for: `TOP n` → `LIMIT`, `GETDATE()/GETUTCDATE()` → `NOW()`, `ISNULL` → `COALESCE`, `[bracket]` identifiers → none/quotes, `NVARCHAR` casts, `SCOPE_IDENTITY()` → `RETURNING id`, `DATEADD/DATEDIFF`, `CHARINDEX` → `POSITION`, bit `1/0` vs `true/false`, `OFFSET/FETCH` → `LIMIT/OFFSET`, string concat `+` → `||`)
+- ⬜ 1.4b Introduce a single `IDbConnectionFactory` that respects `Database:Provider` (returns `NpgsqlConnection` or `SqlConnection`) and route all 4 Dapper repositories through it — today each repository reads `ConnectionStrings:SqlServer` and builds its own connection independently (`ProviderRepository.cs:35`, `CommonRepositories.cs:26,127,259`)
+- ⬜ 1.5 Postgres 16 service added to `docker-compose.local.yml`; migrate, seed, run
+- ⬜ 1.5b Replace the T-SQL seeder with an idempotent C# seeder using the EF model + the app's own password hasher (BCrypt, same as `AuthController`), seeding **all 5 roles** (Admin, Doctor, Pharmacy, Lab, Patient with the CLAUDE.md §5 credentials), provider-neutral. Old T-SQL seeder archived per 1.3
+- ⬜ 1.6 Full smoke test on Postgres (5 roles + prescription scan flow + medicine info)
+- ⬜ 1.7 Log decision + any Dapper gotchas in `docs/DECISIONS.md`
+
+## Phase 2 — Vertex AI → Gemini API key
+
+- ⬜ 2.1 `Gemini:Mode` = `ApiKey` | `VertexAi` config flag; default `ApiKey`
+- ⬜ 2.2 New `GeminiApiClient` targeting `https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key=...` — same request shape (contents/parts, inline_data for images), same models (`gemini-2.5-flash`, `gemini-2.5-pro`)
+- ⬜ 2.3 `GeminiOcrService`, diagnosis services, refinement service route through the flag; Vertex path stays compiled
+- ⬜ 2.4 Replace legacy `gemini-1.5-pro` string references (MongoModels.cs, ConsultationService.cs, DiagnosisService.cs) with configured model names
+- ⬜ 2.5 OCR smoke test with a real prescription image; compare output vs expectations
+- ⬜ 2.6 Remove Vertex-only DI registrations from the default path (kept behind the flag)
+
+## Phase 3 — Storage abstraction
+
+- ⬜ 3.1 `IFileStorage` interface (Upload, GetUrl/Proxy stream, Delete, Exists)
+- ⬜ 3.2 Implementations: `LocalDiskStorage` (Railway volume path via `Storage:LocalPath`), existing GCS code refactored into `GcsStorage` (kept), stub `R2Storage` (S3-compatible, implement when needed)
+- ⬜ 3.3 `Storage:Provider` flag; `ImagesController` proxies through the interface (no public bucket assumption)
+- ⬜ 3.4 Smoke test upload → OCR → view image round-trip on `Local`
+
+## Phase 4 — Deployment
+
+- ⬜ 4.1 Restructure: move GCP artifacts → `deploy/gcp/` (app.yaml, dispatch.yaml, .gcloudignore, nginx.conf, iam-policy.yaml, PS1 scripts + `deploy/gcp/README.md` explaining how to go back); Android script → `deploy/android/`
+- ⬜ 4.2 Review/author `Dockerfile` for Railway (multi-stage, .NET 8, listens on `PORT` env var Railway injects)
+- ⬜ 4.3 `deploy/railway/README.md`: service layout (api + postgres + volume), full env-var table (every `Section__Key`), first-deploy steps, `railway.toml` if useful
+- ⬜ 4.4 Simplify CORS for Railway (standard `UseCors` reading `CORS:AllowedOrigins`; archive the App Engine workaround middleware into `deploy/gcp/notes.md`). **Also explicitly remove or flag-gate the `IsProduction()` Cloud-SQL-Proxy connection-string rewrite in `Program.cs:34-43`** — Railway runs as `Production` and would trigger it (`Server=localhost,1433;…`). Preserve the removed logic in `deploy/gcp/notes.md`
+- ⬜ 4.5 Deploy: Railway Postgres + volume + API; run EF migrations against Railway DB; seed
+- ⬜ 4.6 Flutter web → Vercel/Netlify (fixes the old PWA cache problem: hashed assets, sane cache headers); `api_constants.dart` reads base URL cleanly per build
+- ⬜ 4.7 End-to-end smoke test on the deployed URL, all 5 roles
+- ⬜ 4.8 Update `docs/RUNBOOK.md` with deploy commands
+
+## Phase 5 — Resume features (separate planning; do not start)
+
+- ⏭️ Doctor prescription workflow polish · Lab role completion · Patient views
+- ⏭️ Mediscribe patient-chat port onto suhamai.com (against this API)
+- ⏭️ Kerala directory pages (programmatic SEO) · medicine search
+- ⏭️ Security hardening sprint: rotate ALL committed secrets, authorize minimal-API endpoints + 4 controllers, refresh-token store/rotation/`tokenType` check — **must complete before any public marketing push**
