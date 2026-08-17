@@ -13,10 +13,10 @@ Companion docs: `CLAUDE.md` (rules), `docs/MIGRATION_PLAN.md` (phase checklist),
 
 | Item | Value |
 |---|---|
-| Branch | `main` |
-| HEAD | `36927fa` — *Add doctor prescription workflow and role-based dashboards* — 2026-01-13 10:05 +0530 |
-| Working tree | **dirty** — 5 tracked API files modified, ~30 tracked files deleted under `medconnect_app/static/web/`, ~19 untracked build files at `medconnect_app/static/`, plus new untracked docs/config (see below) |
-| Nothing staged | `git add` has not been run on any of it |
+| Branch | `restart/railway-postgres` (created 2026-08-17 from `main` @ `49fd656`; all migration work lives here) |
+| HEAD at inventory time | `36927fa` — *Add doctor prescription workflow and role-based dashboards* — 2026-01-13 10:05 +0530 |
+| Baseline after Prompt 0.5 | `main` = `49fd656` — 14 commits `3f8cfcc`…`49fd656` (see DECISIONS #13); working tree **clean** |
+| Working tree (historical, at inventory) | was dirty — 5 tracked API files modified, ~30 deleted under `static/web/`, ~19 untracked at `static/`, plus untracked docs/config — all now committed (below is kept for the record) |
 | Toolchain found on this machine | .NET SDK 8.0.424 (also 9/10) + ASP.NET runtime 8.0.30 ✅ · Flutter 3.38.5 / Dart 3.10.4 ✅ · Docker 29.2.1 ✅ · gcloud 539 ✅ · `cloud-sql-proxy.exe` present at repo root (useless now — see §3) |
 
 ### `git diff --stat` (tracked files, all under MedConnect.API — the Jan 18–21 2026 work)
