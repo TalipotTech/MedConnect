@@ -223,47 +223,29 @@ builder.Services.AddCors(options =>
 {
     options.AddPolicy("MobileApp", policy =>
     {
-        if (builder.Environment.IsDevelopment())
-        {
-            // In development, allow any localhost origin (Flutter web runs on random ports)
-            policy.SetIsOriginAllowed(origin => 
-                {
-                    if (string.IsNullOrWhiteSpace(origin)) return false;
-                    var uri = new Uri(origin);
-                    return uri.Host == "localhost" || uri.Host == "127.0.0.1";
-                })
-                .AllowAnyMethod()
-                .AllowAnyHeader()
-                .AllowCredentials();
-        }
-        else
-        {
-            // In production, allow App Engine web app (including version-specific URLs), suhamai.com, and localhost for testing
-            policy.SetIsOriginAllowed(origin =>
-                {
-                    if (string.IsNullOrWhiteSpace(origin)) return false;
-                    var uri = new Uri(origin);
-                    var host = uri.Host;
-                    
-                    // Allow localhost for local development testing against production API
-                    if (host == "localhost" || host == "127.0.0.1")
-                        return true;
-                    
-                    // Allow all App Engine URLs for this project (including version-specific URLs)
-                    if (host.EndsWith(".booming-being-472504-s5.el.r.appspot.com") || host.EndsWith("-booming-being-472504-s5.el.r.appspot.com") ||
-                        host == "booming-being-472504-s5.el.r.appspot.com" || host == "suhamai-api-dot-booming-being-472504-s5.el.r.appspot.com")
-                        return true;
-                    
-                    // Allow custom domains
-                    if (host == "suhamai.com" || host == "www.suhamai.com" || host == "api.suhamai.com")
-                        return true;
-                    
-                    return false;
-                })
-                .AllowAnyMethod()
-                .AllowAnyHeader()
-                .AllowCredentials();
-        }
+        // Use explicit WithOrigins for production - clearer and more reliable
+        policy.WithOrigins(
+            // Localhost for development testing
+            "http://localhost:3000",
+            "http://localhost:5000",
+            "http://localhost:8080",
+            "http://127.0.0.1:3000",
+            "http://127.0.0.1:5000",
+            "http://127.0.0.1:8080",
+            // App Engine URLs
+            "https://booming-being-472504-s5.el.r.appspot.com",
+            "https://suhamai-api-dot-booming-being-472504-s5.el.r.appspot.com",
+            "https://suhamai-web-dot-booming-being-472504-s5.el.r.appspot.com",
+            // Custom domains
+            "https://suhamai.com",
+            "https://www.suhamai.com",
+            "https://api.suhamai.com",
+            "https://app.suhamai.com"
+        )
+        .SetIsOriginAllowedToAllowWildcardSubdomains()
+        .AllowAnyMethod()
+        .AllowAnyHeader()
+        .AllowCredentials();
     });
 });
 
@@ -319,6 +301,64 @@ Log.Information("All repositories and services registered successfully");
 var app = builder.Build();
 
 // ============================================================================
+// CORS HANDLER - Explicit headers because App Engine strips Origin header
+// ============================================================================
+string ResolveAllowedOrigin(string origin)
+{
+    string allowedOrigin = "https://app.suhamai.com";
+
+    if (!string.IsNullOrEmpty(origin))
+    {
+        try
+        {
+            var uri = new Uri(origin);
+            var host = uri.Host;
+
+            if (host == "localhost" || host == "127.0.0.1" ||
+                host.EndsWith(".booming-being-472504-s5.el.r.appspot.com") ||
+                host == "booming-being-472504-s5.el.r.appspot.com" ||
+                host == "suhamai.com" || host == "www.suhamai.com" ||
+                host == "api.suhamai.com" || host == "app.suhamai.com")
+            {
+                allowedOrigin = origin;
+            }
+            else
+            {
+                Log.Debug("CORS - Unknown origin, using default: {Origin}", origin);
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "CORS URI parse error for: {Origin}", origin);
+        }
+    }
+
+    return allowedOrigin;
+}
+
+void ApplyCorsHeaders(IHeaderDictionary headers, string allowedOrigin)
+{
+    headers["Access-Control-Allow-Origin"] = allowedOrigin;
+    headers["Access-Control-Allow-Credentials"] = "true";
+    headers["Access-Control-Allow-Methods"] = "GET, POST, PUT, DELETE, PATCH, OPTIONS";
+    headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization, X-Requested-With, Accept, Origin, Cookie";
+    headers["Access-Control-Max-Age"] = "86400";
+    headers["Access-Control-Expose-Headers"] = "Content-Length, Content-Type";
+    headers["Vary"] = "Origin";
+}
+
+app.Use(async (context, next) =>
+{
+    var origin = context.Request.Headers["Origin"].ToString();
+    var allowedOrigin = ResolveAllowedOrigin(origin);
+    
+    // Set CORS headers for all requests
+    ApplyCorsHeaders(context.Response.Headers, allowedOrigin);
+    
+    await next();
+});
+
+// ============================================================================
 // MIDDLEWARE PIPELINE
 // ============================================================================
 
@@ -335,10 +375,20 @@ app.UseSerilogRequestLogging();
 
 app.UseHttpsRedirection();
 
-app.UseCors("MobileApp");
+// NOTE: Built-in CORS disabled - custom middleware handles CORS above
+// because App Engine Flexible strips the Origin header before it reaches the app.
+// app.UseCors("MobileApp");
 
 app.UseAuthentication();
 app.UseAuthorization();
+
+app.MapMethods("/{**corsPreflight}", new[] { "OPTIONS" }, (HttpContext context) =>
+{
+    var origin = context.Request.Headers["Origin"].ToString();
+    var allowedOrigin = ResolveAllowedOrigin(origin);
+    ApplyCorsHeaders(context.Response.Headers, allowedOrigin);
+    return Results.NoContent();
+});
 
 app.MapControllers();
 
