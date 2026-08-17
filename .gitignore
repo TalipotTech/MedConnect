@@ -152,3 +152,29 @@ artifacts/
 # Uploaded files (if storing locally)
 uploads/
 images/
+
+# ============================================================================
+# Re-includes (2026-08-17). The Python/VS template rules above (lib/, images/,
+# *.json, [Dd]ebug/) were silently excluding real project source. Git cannot
+# re-include a file whose parent dir is excluded, so each entry negates BOTH
+# the directory and its contents. Keep these AFTER the rules they override.
+# ============================================================================
+# Flutter app source + brand assets (were NEVER tracked)
+!medconnect_app/lib/
+!medconnect_app/lib/**
+!medconnect_app/assets/
+!medconnect_app/assets/**
+# Flutter platform source hit by *.json / [Dd]ebug/
+!medconnect_app/web/manifest.json
+!medconnect_app/android/app/src/debug/
+!medconnect_app/android/app/src/debug/**
+!medconnect_app/macos/Runner/Assets.xcassets/AppIcon.appiconset/Contents.json
+# API dev config hit by *.json (NO secrets in these two; appsettings.json stays ignored until secrets are stripped)
+!MedConnect.API/Properties/
+!MedConnect.API/Properties/**
+!MedConnect.API/appsettings.Development.json
+# Legacy reference samples whose flutter/lib was dropped by lib/
+!claudemedanalysissample/**/lib/
+!claudemedanalysissample/**/lib/**
+!docs/legacy-specs/**/lib/
+!docs/legacy-specs/**/lib/**
