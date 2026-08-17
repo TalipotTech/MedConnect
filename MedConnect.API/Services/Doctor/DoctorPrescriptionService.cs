@@ -78,9 +78,9 @@ public class DoctorPrescriptionService : IDoctorPrescriptionService
                 throw new ArgumentException($"Doctor with ID {doctorId} not found");
             }
 
-            // Upload image to Cloud Storage
-            var imageUrl = await _storageService.UploadImageAsync(imageBytes, contentType, "doctor-prescriptions");
-            _logger.LogInformation("Uploaded prescription image to: {ImageUrl}", imageUrl);
+            // Upload image to Cloud Storage (using 'prescriptions' folder for consistency)
+            var imageUrl = await _storageService.UploadImageAsync(imageBytes, contentType, "prescriptions");
+            _logger.LogInformation("Uploaded doctor prescription image to: {ImageUrl}", imageUrl);
 
             // Extract data using Gemini Flash 2.5 (same as pharmacy workflow)
             var ocrData = await _ocrService.ExtractPrescriptionDataAsync(imageBytes, contentType, "gemini-2.5-flash");
@@ -246,7 +246,7 @@ public class DoctorPrescriptionService : IDoctorPrescriptionService
                 croppedImageUrl = await _storageService.UploadImageAsync(
                     imageToProcess, 
                     "image/jpeg", 
-                    "doctor-refinements");
+                    "prescriptions");
 
                 _logger.LogInformation("Cropped image uploaded to: {CroppedImageUrl}", croppedImageUrl);
             }
