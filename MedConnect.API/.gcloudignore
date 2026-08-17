@@ -1,0 +1,62 @@
+# This file specifies files that are *not* uploaded to Google Cloud
+# using gcloud. It follows the same syntax as .gitignore, with the addition of
+# "#!include" directives (which insert the entries of the given .gitignore-style
+# file at that point).
+
+# Visual Studio
+.vs/
+.vscode/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# Build results
+[Dd]ebug/
+[Dd]ebugPublic/
+[Rr]elease/
+[Rr]eleases/
+x64/
+x86/
+[Aa][Rr][Mm]/
+[Aa][Rr][Mm]64/
+bld/
+[Bb]in/
+[Oo]bj/
+[Ll]og/
+[Ll]ogs/
+publish/
+
+# Test files
+*.Tests/
+
+# Local development files
+appsettings.Development.json
+*.ps1
+*.sh
+!start.sh
+
+# Service account keys (security)
+*-sa-key.json
+medconnect-sa-key.json
+
+# Documentation
+*.md
+!README.md
+
+# Database scripts
+*.sql
+
+# Test/deployment scripts
+*.js
+test-*.ps1
+deployed_*.js
+migrate-*.js
+
+# Logs
+logs/
+*.log
+
+# OS files
+.DS_Store
+Thumbs.db

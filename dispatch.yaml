@@ -1,0 +1,26 @@
+# Dispatch rules for routing domains to services
+# Deploy with: gcloud app deploy dispatch.yaml
+
+dispatch:
+  # Route tutor.ensate.in to tutorials service
+  - url: "tutor.ensate.in/*"
+    service: tutorials
+
+  # Route exams.ensate.in to default service (keep existing)
+  - url: "exams.ensate.in/*"
+    service: default
+    
+  # Route pro.ensate.in to default service (keep existing)
+  - url: "pro.ensate.in/*"
+    service: default
+    
+  # Route api.suhamai.com to suhamai-api service
+  - url: "api.suhamai.com/*"
+    service: suhamai-api
+    
+  # Route app.suhamai.com to suhamai-web service
+  - url: "app.suhamai.com/*"
+    service: suhamai-web
+    
+  # Note: Removed catch-all rule to allow direct service URLs to work properly
+  # Direct URLs like suhamai-api-dot-*.appspot.com will route correctly without dispatch
