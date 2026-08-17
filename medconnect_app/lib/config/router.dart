@@ -1,0 +1,275 @@
+import 'package:go_router/go_router.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../presentation/screens/splash_screen.dart';
+import '../presentation/screens/login_screen.dart';
+import '../presentation/screens/dashboard_screen.dart';
+import '../presentation/screens/doctor/doctor_dashboard_screen.dart';
+import '../presentation/screens/pharmacy_dashboard_screen.dart';
+import '../presentation/screens/lab_dashboard_screen.dart';
+import '../presentation/screens/patient_dashboard_screen.dart';
+import '../presentation/screens/create_patient_screen.dart';
+import '../presentation/screens/select_patient_screen.dart';
+import '../presentation/screens/patient_list_screen.dart';
+import '../presentation/screens/consultation_capture_screen.dart';
+import '../presentation/screens/consultation_detail_screen.dart';
+import '../presentation/screens/scanned_prescription_view_screen.dart';
+import '../presentation/screens/pharmacy_prescription_list_screen.dart';
+import '../presentation/screens/enhanced_consultation_capture_screen.dart';
+import '../presentation/screens/diagnosis_suggestions_screen.dart';
+import '../presentation/screens/diagnosis_comparison_screen.dart';
+import '../presentation/screens/doctor/prescription/doctor_prescription_scan_screen.dart';
+import '../presentation/screens/doctor/prescription/doctor_prescription_view_screen.dart';
+import '../presentation/screens/enhanced_medicine_detail_screen.dart';
+import '../screens/provider_scan_screen.dart';
+import '../screens/patient_scan_screen.dart';
+import '../screens/medicine_info_screen.dart';
+import '../screens/medicine_chat_screen.dart';
+import '../data/repositories/auth_repository.dart';
+import '../presentation/screens/prescription_scan_screen.dart';
+import '../core/services/navigation_observer.dart';
+import '../core/services/app_logger.dart';
+
+final routerProvider = Provider<GoRouter>((ref) {
+  final authRepository = AuthRepository();
+  final logger = AppLogger();
+  
+  return GoRouter(
+    initialLocation: '/',
+    observers: [appNavigationObserver],
+    debugLogDiagnostics: true,
+    errorBuilder: (context, state) {
+      logger.warning('🚫 Router Error: ${state.error}');
+      return const LoginScreen();
+    },
+    redirect: (context, state) async {
+      logger.logEvent(
+        className: 'GoRouter',
+        event: 'Redirect Check',
+        detail: state.matchedLocation,
+        data: {'fullPath': state.fullPath, 'pathParams': state.pathParameters},
+      );
+      
+      final isLoggedIn = await authRepository.isLoggedIn();
+      final isGoingToLogin = state.matchedLocation == '/login';
+      final isGoingToSplash = state.matchedLocation == '/';
+      
+      // If not logged in and not going to login/splash, redirect to login
+      if (!isLoggedIn && !isGoingToLogin && !isGoingToSplash) {
+        logger.logNavigation(from: state.matchedLocation, to: '/login', screenClass: 'LoginScreen');
+        return '/login';
+      }
+      
+      // If logged in and going to splash or login, redirect to role-based dashboard
+      if (isLoggedIn && (isGoingToSplash || isGoingToLogin)) {
+        final user = await authRepository.getCurrentUser();
+        final role = user?.role?.toLowerCase() ?? '';
+        
+        // Route based on user role
+        switch (role) {
+          case 'admin':
+            return '/dashboard'; // Admin gets full dashboard
+          case 'doctor':
+            return '/doctor-dashboard';
+          case 'pharmacy':
+            return '/pharmacy-dashboard';
+          case 'lab':
+            return '/lab-dashboard';
+          case 'patient':
+            return '/patient-dashboard';
+          default:
+            return '/dashboard'; // Fallback to main dashboard
+        }
+      }
+      
+      return null; // No redirect needed
+    },
+    routes: [
+      GoRoute(
+        path: '/',
+        builder: (context, state) => const SplashScreen(),
+      ),
+      GoRoute(
+        path: '/login',
+        builder: (context, state) => const LoginScreen(),
+      ),
+      GoRoute(
+        path: '/dashboard',
+        builder: (context, state) => const DashboardScreen(), // Admin dashboard with all features
+      ),
+      GoRoute(
+        path: '/doctor-dashboard',
+        builder: (context, state) => const DoctorDashboardScreen(),
+      ),
+      GoRoute(
+        path: '/pharmacy-dashboard',
+        builder: (context, state) => const PharmacyDashboardScreen(),
+      ),
+      GoRoute(
+        path: '/lab-dashboard',
+        builder: (context, state) => const LabDashboardScreen(),
+      ),
+      GoRoute(
+        path: '/patient-dashboard',
+        builder: (context, state) => const PatientDashboardScreen(),
+      ),
+      GoRoute(
+        path: '/patient/create',
+        builder: (context, state) => const CreatePatientScreen(),
+      ),
+      GoRoute(
+        path: '/patient/select',
+        builder: (context, state) => const SelectPatientScreen(),
+      ),
+      GoRoute(
+        path: '/patients',
+        builder: (context, state) => const PatientListScreen(),
+      ),
+      GoRoute(
+        path: '/prescriptions/list',
+        builder: (context, state) => const PharmacyPrescriptionListScreen(),
+      ),
+      GoRoute(
+        path: '/consultation/capture/:patientId',
+        builder: (context, state) {
+          final patientId = int.parse(state.pathParameters['patientId']!);
+          return ConsultationCaptureScreen(patientId: patientId);
+        },
+      ),
+      GoRoute(
+        path: '/consultation/details/:id',
+        builder: (context, state) {
+          final id = int.parse(state.pathParameters['id']!);
+          return ConsultationDetailScreen(consultationId: id);
+        },
+      ),
+      // AI Diagnosis Routes
+      GoRoute(
+        path: '/consultation/enhanced-capture/:patientId/:consultationId',
+        builder: (context, state) {
+          final patientId = int.parse(state.pathParameters['patientId']!);
+          final consultationId = int.parse(state.pathParameters['consultationId']!);
+          return EnhancedConsultationCaptureScreen(
+            patientId: patientId,
+            consultationId: consultationId,
+          );
+        },
+      ),
+      GoRoute(
+        path: '/diagnosis/suggestions/:sessionId/:versionNumber',
+        builder: (context, state) {
+          final sessionId = int.parse(state.pathParameters['sessionId']!);
+          final versionNumber = int.parse(state.pathParameters['versionNumber']!);
+          return DiagnosisSuggestionsScreen(
+            sessionId: sessionId,
+            versionNumber: versionNumber,
+          );
+        },
+      ),
+      // Dual-model AI comparison route
+      GoRoute(
+        path: '/diagnosis/comparison/:versionId',
+        builder: (context, state) {
+          final versionId = int.parse(state.pathParameters['versionId']!);
+          return DiagnosisComparisonScreen(versionId: versionId);
+        },
+      ),
+      // Phase 2: Prescription Scanning Routes
+      GoRoute(
+        path: '/prescription/provider-scan',
+        builder: (context, state) {
+          // MVP: Use default provider ID and name
+          final providerId = state.uri.queryParameters['providerId'] ?? 'provider-mvp';
+          final providerName = state.uri.queryParameters['providerName'] ?? 'MVP Provider';
+          return ProviderScanScreen(
+            providerId: providerId,
+            providerName: providerName,
+          );
+        },
+      ),
+      GoRoute(
+        path: '/prescription/patient-scan',
+        builder: (context, state) {
+          // MVP: Default values - screen will fetch actual auth data
+          return const PatientScanScreen(
+            patientId: 1, // Default, screen will override with real auth
+            token: '', // Screen will fetch actual token
+          );
+        },
+      ),
+      GoRoute(
+        path: '/prescription/view/:id',
+        builder: (context, state) {
+          final id = state.pathParameters['id']!;
+          return ScannedPrescriptionViewScreen(prescriptionId: id);
+        },
+      ),
+      GoRoute(
+        path: '/prescription/medicine-info/:medicineName',
+        builder: (context, state) {
+          final medicineName = state.pathParameters['medicineName']!;
+          return MedicineInfoScreen(medicineName: medicineName);
+        },
+      ),
+      GoRoute(
+        path: '/prescription/chat',
+        builder: (context, state) {
+          final extra = state.extra as Map<String, dynamic>?;
+          return MedicineChatScreen(
+            userId: 1, // Default, screen will override with real auth
+            token: '', // Screen will fetch actual token
+            prescriptionId: extra?['prescriptionId'],
+          );
+        },
+      ),
+      GoRoute(
+        path: '/chat',
+        builder: (context, state) {
+          final extra = state.extra as Map<String, dynamic>?;
+          return MedicineChatScreen(
+            userId: 1, // Default, screen will override with real auth
+            token: '', // Screen will fetch actual token
+            prescriptionId: extra?['prescriptionId'],
+            medicineNames: extra?['medicineNames'] as List<String>?,
+          );
+        },
+      ),
+      // Doctor-specific prescription routes (organized separately)
+      GoRoute(
+        path: '/doctor-prescription-scan/:patientId',
+        builder: (context, state) {
+          final patientId = int.parse(state.pathParameters['patientId']!);
+          final consultationId = state.uri.queryParameters['consultationId'];
+          final doctorId = state.uri.queryParameters['doctorId'];
+          return DoctorPrescriptionScanScreen(
+            patientId: patientId,
+            consultationId: consultationId != null ? int.parse(consultationId) : null,
+          );
+          // return PrescriptionScanScreen(
+          //   patientId: patientId,
+          //   consultationId: consultationId != null ? int.parse(consultationId) : null,
+          //   doctorId: doctorId != null ? int.parse(doctorId) : 0, // Placeholder, to be replaced with actual auth data
+          // );
+        },
+      ),
+      GoRoute(
+        path: '/doctor-prescription-view/:prescriptionId',
+        builder: (context, state) {
+          final prescriptionId = state.pathParameters['prescriptionId']!;
+          return DoctorPrescriptionViewScreen(prescriptionId: prescriptionId);
+        },
+      ),
+      GoRoute(
+        path: '/enhanced-medicine-detail',
+        builder: (context, state) {
+          final extra = state.extra as Map<String, dynamic>?;
+          final medicineName = extra?['medicineName'] as String? ?? '';
+          final patientAge = extra?['patientAge'] as int?;
+          return EnhancedMedicineDetailScreen(
+            medicineName: medicineName,
+            patientAge: patientAge,
+          );
+        },
+      ),
+    ],
+  );
+});
