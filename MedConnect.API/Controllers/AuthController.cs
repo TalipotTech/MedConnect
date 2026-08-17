@@ -115,7 +115,7 @@ public class AuthController : ControllerBase
             
             // Generate tokens
             var accessToken = GenerateAccessToken(user, profileId);
-            var refreshToken = GenerateRefreshToken();
+            var refreshToken = GenerateRefreshToken(user);
             
             _logger.LogInformation("User registered: {Phone} as {Role}", user.Phone, user.Role);
             
@@ -188,7 +188,7 @@ public class AuthController : ControllerBase
             
             // Generate tokens
             var accessToken = GenerateAccessToken(user, profileId);
-            var refreshToken = GenerateRefreshToken();
+            var refreshToken = GenerateRefreshToken(user);
             
             _logger.LogInformation("User logged in: {Phone} as {Role}", user.Phone, user.Role);
             
@@ -239,10 +239,32 @@ public class AuthController : ControllerBase
             
             try
             {
-                jwtToken = handler.ReadJwtToken(request.RefreshToken);
+                // Validate the token with proper parameters
+                var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(
+                    _configuration["Jwt:SecretKey"] ?? throw new Exception("JWT SecretKey not configured")));
+                
+                var validationParameters = new TokenValidationParameters
+                {
+                    ValidateIssuerSigningKey = true,
+                    IssuerSigningKey = key,
+                    ValidateIssuer = true,
+                    ValidIssuer = _configuration["Jwt:Issuer"],
+                    ValidateAudience = true,
+                    ValidAudience = _configuration["Jwt:Audience"],
+                    ValidateLifetime = true,
+                    ClockSkew = TimeSpan.Zero
+                };
+                
+                handler.ValidateToken(request.RefreshToken, validationParameters, out var validatedToken);
+                jwtToken = (JwtSecurityToken)validatedToken;
             }
-            catch
+            catch (SecurityTokenExpiredException)
             {
+                return Unauthorized(new { error = "Refresh token has expired" });
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Invalid refresh token");
                 return Unauthorized(new { error = "Invalid refresh token" });
             }
             
@@ -279,7 +301,7 @@ public class AuthController : ControllerBase
             
             // Generate new tokens
             var newAccessToken = GenerateAccessToken(user, profileId);
-            var newRefreshToken = GenerateRefreshToken();
+            var newRefreshToken = GenerateRefreshToken(user);
             
             var response = new AuthResponse
             {
@@ -329,36 +351,66 @@ public class AuthController : ControllerBase
                 return NotFound(new { error = "User not found" });
             }
             
-            // Get profile ID
+            // Get profile ID and additional profile details
             long? profileId = null;
+            object? profileDetails = null;
             
             if (user.Role == Models.UserRole.Doctor)
             {
                 var doctor = await _context.Doctors.FirstOrDefaultAsync(d => d.UserId == user.Id);
                 profileId = doctor?.Id;
+                if (doctor != null)
+                {
+                    profileDetails = new
+                    {
+                        doctor.FullName,
+                        doctor.Specialization,
+                        doctor.LicenseNumber,
+                        doctor.ClinicName,
+                        doctor.ClinicAddress
+                    };
+                }
             }
             else if (user.Role == Models.UserRole.Patient)
             {
                 var patient = await _context.Patients.FirstOrDefaultAsync(p => p.UserId == user.Id);
                 profileId = patient?.Id;
+                if (patient != null)
+                {
+                    profileDetails = new
+                    {
+                        patient.FullName,
+                        patient.DateOfBirth,
+                        patient.Gender
+                    };
+                }
             }
             else if (user.Role == Models.UserRole.Pharmacy)
             {
                 var pharmacy = await _context.Pharmacies.FirstOrDefaultAsync(p => p.UserId == user.Id);
                 profileId = pharmacy?.Id;
+                if (pharmacy != null)
+                {
+                    profileDetails = new
+                    {
+                        pharmacy.Name,
+                        pharmacy.Address
+                    };
+                }
             }
             
-            var userInfo = new UserInfo
+            var response = new
             {
                 Id = user.Id,
                 Phone = user.Phone,
                 Email = user.Email,
                 Role = user.Role.ToString(),
                 IsVerified = user.IsVerified,
-                ProfileId = profileId
+                ProfileId = profileId,
+                ProfileDetails = profileDetails
             };
             
-            return Ok(userInfo);
+            return Ok(response);
         }
         catch (Exception ex)
         {
@@ -399,6 +451,23 @@ public class AuthController : ControllerBase
         if (profileId.HasValue)
         {
             claims.Add(new Claim("profileId", profileId.Value.ToString()));
+            
+            // Add role-specific claims for easier access in controllers
+            switch (user.Role)
+            {
+                case Models.UserRole.Doctor:
+                    claims.Add(new Claim("DoctorId", profileId.Value.ToString()));
+                    break;
+                case Models.UserRole.Patient:
+                    claims.Add(new Claim("PatientId", profileId.Value.ToString()));
+                    break;
+                case Models.UserRole.Pharmacy:
+                    claims.Add(new Claim("PharmacyId", profileId.Value.ToString()));
+                    break;
+                case Models.UserRole.Lab:
+                    claims.Add(new Claim("LabId", profileId.Value.ToString()));
+                    break;
+            }
         }
         
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(
@@ -418,12 +487,29 @@ public class AuthController : ControllerBase
         return new JwtSecurityTokenHandler().WriteToken(token);
     }
     
-    private string GenerateRefreshToken()
+    private string GenerateRefreshToken(User user)
     {
-        var randomNumber = new byte[32];
-        using var rng = RandomNumberGenerator.Create();
-        rng.GetBytes(randomNumber);
-        return Convert.ToBase64String(randomNumber);
+        var claims = new List<Claim>
+        {
+            new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()),
+            new Claim("tokenType", "refresh")
+        };
+        
+        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(
+            _configuration["Jwt:SecretKey"] ?? throw new Exception("JWT SecretKey not configured")));
+        
+        var credentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
+        
+        var token = new JwtSecurityToken(
+            issuer: _configuration["Jwt:Issuer"],
+            audience: _configuration["Jwt:Audience"],
+            claims: claims,
+            expires: DateTime.UtcNow.AddDays(
+                _configuration.GetValue<int>("Jwt:RefreshTokenExpirationDays", 7)),
+            signingCredentials: credentials
+        );
+        
+        return new JwtSecurityTokenHandler().WriteToken(token);
     }
 }
 
