@@ -169,9 +169,10 @@ images/
 !medconnect_app/android/app/src/debug/
 !medconnect_app/android/app/src/debug/**
 !medconnect_app/macos/Runner/Assets.xcassets/AppIcon.appiconset/Contents.json
-# API dev config hit by *.json (NO secrets in these two; appsettings.json stays ignored until secrets are stripped)
+# API config hit by *.json (all secret-free since 2026-08-17; secrets live in user-secrets / env vars)
 !MedConnect.API/Properties/
 !MedConnect.API/Properties/**
+!MedConnect.API/appsettings.json
 !MedConnect.API/appsettings.Development.json
 # Legacy reference samples whose flutter/lib was dropped by lib/
 !claudemedanalysissample/**/lib/
