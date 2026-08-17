@@ -181,3 +181,19 @@ images/
 !docs/legacy-specs/**/lib/**
 # Legacy-spec sample AI outputs (audit inputs). Sample appsettings.json files stay ignored (one holds a burned key).
 !docs/legacy-specs/**/sample-*.json
+
+# Generated artifacts / debug leftovers (2026-08-17). NOTE: several of these are still
+# tracked from before this rule; run `git rm --cached` on them as a separate reviewed step.
+repopack-output.txt
+medconnect_app/*deployed*.js
+medconnect_app/*deployed*.html
+medconnect_app/production_index.html
+medconnect_app/*_check.js
+medconnect_app/final_*.js
+medconnect_app/verify_*.js
+medconnect_app/version_*.js
+medconnect_app/*.json.bak
+medconnect_app/deployed_version.json
+medconnect_app/new_version.json
+MedConnect.API/main_url_check.js
+analyze_output.txt
