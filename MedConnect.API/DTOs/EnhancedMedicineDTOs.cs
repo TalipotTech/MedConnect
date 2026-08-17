@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using System.Text.Json;
 
 namespace MedConnect.API.DTOs;
 
@@ -82,21 +83,27 @@ public class EnhancedMedicineInfoResponse
     public List<string>? FoodInteractions { get; set; }
     
     [JsonPropertyName("pregnancySafety")]
+    [JsonConverter(typeof(FlexiblePregnancyInfoConverter))]
     public PregnancyInfoDto? PregnancySafety { get; set; }
     
     [JsonPropertyName("lactationSafety")]
+    [JsonConverter(typeof(FlexibleLactationInfoConverter))]
     public LactationInfoDto? LactationSafety { get; set; }
     
     [JsonPropertyName("pediatricSafety")]
+    [JsonConverter(typeof(FlexiblePediatricInfoConverter))]
     public PediatricInfoDto? PediatricSafety { get; set; }
     
     [JsonPropertyName("geriatricSafety")]
+    [JsonConverter(typeof(FlexibleGeriatricInfoConverter))]
     public GeriatricInfoDto? GeriatricSafety { get; set; }
     
     [JsonPropertyName("storage")]
+    [JsonConverter(typeof(FlexibleStorageInfoConverter))]
     public StorageInfoDto? Storage { get; set; }
     
     [JsonPropertyName("overdose")]
+    [JsonConverter(typeof(FlexibleOverdoseInfoConverter))]
     public OverdoseInfoDto? Overdose { get; set; }
 }
 
@@ -410,4 +417,437 @@ public class OverdoseInfoDto
     
     [JsonPropertyName("management")]
     public string? Management { get; set; }
+}
+
+// Custom converters to handle flexible JSON formats from Claude
+public class FlexiblePregnancyInfoConverter : JsonConverter<PregnancyInfoDto?>
+{
+    public override PregnancyInfoDto? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        if (reader.TokenType == JsonTokenType.Null)
+            return null;
+            
+        if (reader.TokenType == JsonTokenType.String)
+        {
+            // If it's a string, use it as recommendation
+            return new PregnancyInfoDto { Recommendation = reader.GetString() };
+        }
+        
+        if (reader.TokenType == JsonTokenType.StartObject)
+        {
+            var pregnancyInfo = new PregnancyInfoDto();
+            
+            while (reader.Read())
+            {
+                if (reader.TokenType == JsonTokenType.EndObject)
+                    break;
+                    
+                if (reader.TokenType == JsonTokenType.PropertyName)
+                {
+                    var propertyName = reader.GetString()?.ToLowerInvariant();
+                    reader.Read();
+                    
+                    switch (propertyName)
+                    {
+                        case "category":
+                            pregnancyInfo.Category = reader.TokenType == JsonTokenType.String ? reader.GetString() : null;
+                            break;
+                        case "firsttrimester":
+                            pregnancyInfo.FirstTrimester = reader.TokenType == JsonTokenType.String ? reader.GetString() : null;
+                            break;
+                        case "secondtrimester":
+                            pregnancyInfo.SecondTrimester = reader.TokenType == JsonTokenType.String ? reader.GetString() : null;
+                            break;
+                        case "thirdtrimester":
+                            pregnancyInfo.ThirdTrimester = reader.TokenType == JsonTokenType.String ? reader.GetString() : null;
+                            break;
+                        case "recommendation":
+                            pregnancyInfo.Recommendation = reader.TokenType == JsonTokenType.String ? reader.GetString() : null;
+                            break;
+                        default:
+                            reader.Skip();
+                            break;
+                    }
+                }
+            }
+            
+            return pregnancyInfo;
+        }
+        
+        return null;
+    }
+
+    public override void Write(Utf8JsonWriter writer, PregnancyInfoDto? value, JsonSerializerOptions options)
+    {
+        if (value == null)
+        {
+            writer.WriteNullValue();
+            return;
+        }
+        
+        writer.WriteStartObject();
+        if (value.Category != null) writer.WriteString("category", value.Category);
+        if (value.FirstTrimester != null) writer.WriteString("firstTrimester", value.FirstTrimester);
+        if (value.SecondTrimester != null) writer.WriteString("secondTrimester", value.SecondTrimester);
+        if (value.ThirdTrimester != null) writer.WriteString("thirdTrimester", value.ThirdTrimester);
+        if (value.Recommendation != null) writer.WriteString("recommendation", value.Recommendation);
+        writer.WriteEndObject();
+    }
+}
+
+public class FlexibleLactationInfoConverter : JsonConverter<LactationInfoDto?>
+{
+    public override LactationInfoDto? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        if (reader.TokenType == JsonTokenType.Null)
+            return null;
+            
+        if (reader.TokenType == JsonTokenType.String)
+        {
+            return new LactationInfoDto { Recommendation = reader.GetString() };
+        }
+        
+        if (reader.TokenType == JsonTokenType.StartObject)
+        {
+            var lactationInfo = new LactationInfoDto();
+            
+            while (reader.Read())
+            {
+                if (reader.TokenType == JsonTokenType.EndObject)
+                    break;
+                    
+                if (reader.TokenType == JsonTokenType.PropertyName)
+                {
+                    var propertyName = reader.GetString()?.ToLowerInvariant();
+                    reader.Read();
+                    
+                    switch (propertyName)
+                    {
+                        case "safety":
+                            lactationInfo.Safety = reader.TokenType == JsonTokenType.String ? reader.GetString() : null;
+                            break;
+                        case "excretioninmilk":
+                            lactationInfo.ExcretionInMilk = reader.TokenType == JsonTokenType.String ? reader.GetString() : null;
+                            break;
+                        case "recommendation":
+                            lactationInfo.Recommendation = reader.TokenType == JsonTokenType.String ? reader.GetString() : null;
+                            break;
+                        default:
+                            reader.Skip();
+                            break;
+                    }
+                }
+            }
+            
+            return lactationInfo;
+        }
+        
+        return null;
+    }
+
+    public override void Write(Utf8JsonWriter writer, LactationInfoDto? value, JsonSerializerOptions options)
+    {
+        if (value == null)
+        {
+            writer.WriteNullValue();
+            return;
+        }
+        
+        writer.WriteStartObject();
+        if (value.Safety != null) writer.WriteString("safety", value.Safety);
+        if (value.ExcretionInMilk != null) writer.WriteString("excretionInMilk", value.ExcretionInMilk);
+        if (value.Recommendation != null) writer.WriteString("recommendation", value.Recommendation);
+        writer.WriteEndObject();
+    }
+}
+
+public class FlexiblePediatricInfoConverter : JsonConverter<PediatricInfoDto?>
+{
+    public override PediatricInfoDto? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        if (reader.TokenType == JsonTokenType.Null)
+            return null;
+            
+        if (reader.TokenType == JsonTokenType.String)
+        {
+            return new PediatricInfoDto { SafetyProfile = reader.GetString() };
+        }
+        
+        if (reader.TokenType == JsonTokenType.StartObject)
+        {
+            var pediatricInfo = new PediatricInfoDto();
+            
+            while (reader.Read())
+            {
+                if (reader.TokenType == JsonTokenType.EndObject)
+                    break;
+                    
+                if (reader.TokenType == JsonTokenType.PropertyName)
+                {
+                    var propertyName = reader.GetString()?.ToLowerInvariant();
+                    reader.Read();
+                    
+                    switch (propertyName)
+                    {
+                        case "minimumage":
+                            pediatricInfo.MinimumAge = reader.TokenType == JsonTokenType.String ? reader.GetString() : null;
+                            break;
+                        case "safetyprofile":
+                            pediatricInfo.SafetyProfile = reader.TokenType == JsonTokenType.String ? reader.GetString() : null;
+                            break;
+                        case "specialconsiderations":
+                            pediatricInfo.SpecialConsiderations = reader.TokenType == JsonTokenType.String ? reader.GetString() : null;
+                            break;
+                        default:
+                            reader.Skip();
+                            break;
+                    }
+                }
+            }
+            
+            return pediatricInfo;
+        }
+        
+        return null;
+    }
+
+    public override void Write(Utf8JsonWriter writer, PediatricInfoDto? value, JsonSerializerOptions options)
+    {
+        if (value == null)
+        {
+            writer.WriteNullValue();
+            return;
+        }
+        
+        writer.WriteStartObject();
+        if (value.MinimumAge != null) writer.WriteString("minimumAge", value.MinimumAge);
+        if (value.SafetyProfile != null) writer.WriteString("safetyProfile", value.SafetyProfile);
+        if (value.SpecialConsiderations != null) writer.WriteString("specialConsiderations", value.SpecialConsiderations);
+        writer.WriteEndObject();
+    }
+}
+
+public class FlexibleGeriatricInfoConverter : JsonConverter<GeriatricInfoDto?>
+{
+    public override GeriatricInfoDto? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        if (reader.TokenType == JsonTokenType.Null)
+            return null;
+            
+        if (reader.TokenType == JsonTokenType.String)
+        {
+            return new GeriatricInfoDto { SafetyProfile = reader.GetString() };
+        }
+        
+        if (reader.TokenType == JsonTokenType.StartObject)
+        {
+            var geriatricInfo = new GeriatricInfoDto();
+            
+            while (reader.Read())
+            {
+                if (reader.TokenType == JsonTokenType.EndObject)
+                    break;
+                    
+                if (reader.TokenType == JsonTokenType.PropertyName)
+                {
+                    var propertyName = reader.GetString()?.ToLowerInvariant();
+                    reader.Read();
+                    
+                    switch (propertyName)
+                    {
+                        case "safetyprofile":
+                            geriatricInfo.SafetyProfile = reader.TokenType == JsonTokenType.String ? reader.GetString() : null;
+                            break;
+                        case "doseadjustment":
+                            geriatricInfo.DoseAdjustment = reader.TokenType == JsonTokenType.String ? reader.GetString() : null;
+                            break;
+                        case "precautions":
+                            geriatricInfo.Precautions = reader.TokenType == JsonTokenType.String ? reader.GetString() : null;
+                            break;
+                        default:
+                            reader.Skip();
+                            break;
+                    }
+                }
+            }
+            
+            return geriatricInfo;
+        }
+        
+        return null;
+    }
+
+    public override void Write(Utf8JsonWriter writer, GeriatricInfoDto? value, JsonSerializerOptions options)
+    {
+        if (value == null)
+        {
+            writer.WriteNullValue();
+            return;
+        }
+        
+        writer.WriteStartObject();
+        if (value.SafetyProfile != null) writer.WriteString("safetyProfile", value.SafetyProfile);
+        if (value.DoseAdjustment != null) writer.WriteString("doseAdjustment", value.DoseAdjustment);
+        if (value.Precautions != null) writer.WriteString("precautions", value.Precautions);
+        writer.WriteEndObject();
+    }
+}
+
+public class FlexibleStorageInfoConverter : JsonConverter<StorageInfoDto?>
+{
+    public override StorageInfoDto? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        if (reader.TokenType == JsonTokenType.Null)
+            return null;
+            
+        if (reader.TokenType == JsonTokenType.String)
+        {
+            return new StorageInfoDto { SpecialInstructions = reader.GetString() };
+        }
+        
+        if (reader.TokenType == JsonTokenType.StartObject)
+        {
+            var storageInfo = new StorageInfoDto();
+            
+            while (reader.Read())
+            {
+                if (reader.TokenType == JsonTokenType.EndObject)
+                    break;
+                    
+                if (reader.TokenType == JsonTokenType.PropertyName)
+                {
+                    var propertyName = reader.GetString()?.ToLowerInvariant();
+                    reader.Read();
+                    
+                    switch (propertyName)
+                    {
+                        case "temperature":
+                            storageInfo.Temperature = reader.TokenType == JsonTokenType.String ? reader.GetString() : null;
+                            break;
+                        case "lightsensitivity":
+                            storageInfo.LightSensitivity = reader.TokenType == JsonTokenType.String ? reader.GetString() : null;
+                            break;
+                        case "humidity":
+                            storageInfo.Humidity = reader.TokenType == JsonTokenType.String ? reader.GetString() : null;
+                            break;
+                        case "shelflife":
+                            storageInfo.ShelfLife = reader.TokenType == JsonTokenType.String ? reader.GetString() : null;
+                            break;
+                        case "specialinstructions":
+                            storageInfo.SpecialInstructions = reader.TokenType == JsonTokenType.String ? reader.GetString() : null;
+                            break;
+                        default:
+                            reader.Skip();
+                            break;
+                    }
+                }
+            }
+            
+            return storageInfo;
+        }
+        
+        return null;
+    }
+
+    public override void Write(Utf8JsonWriter writer, StorageInfoDto? value, JsonSerializerOptions options)
+    {
+        if (value == null)
+        {
+            writer.WriteNullValue();
+            return;
+        }
+        
+        writer.WriteStartObject();
+        if (value.Temperature != null) writer.WriteString("temperature", value.Temperature);
+        if (value.LightSensitivity != null) writer.WriteString("lightSensitivity", value.LightSensitivity);
+        if (value.Humidity != null) writer.WriteString("humidity", value.Humidity);
+        if (value.ShelfLife != null) writer.WriteString("shelfLife", value.ShelfLife);
+        if (value.SpecialInstructions != null) writer.WriteString("specialInstructions", value.SpecialInstructions);
+        writer.WriteEndObject();
+    }
+}
+
+public class FlexibleOverdoseInfoConverter : JsonConverter<OverdoseInfoDto?>
+{
+    public override OverdoseInfoDto? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        if (reader.TokenType == JsonTokenType.Null)
+            return null;
+            
+        if (reader.TokenType == JsonTokenType.String)
+        {
+            return new OverdoseInfoDto { Management = reader.GetString() };
+        }
+        
+        if (reader.TokenType == JsonTokenType.StartObject)
+        {
+            var overdoseInfo = new OverdoseInfoDto();
+            
+            while (reader.Read())
+            {
+                if (reader.TokenType == JsonTokenType.EndObject)
+                    break;
+                    
+                if (reader.TokenType == JsonTokenType.PropertyName)
+                {
+                    var propertyName = reader.GetString()?.ToLowerInvariant();
+                    reader.Read();
+                    
+                    switch (propertyName)
+                    {
+                        case "toxicdose":
+                            overdoseInfo.ToxicDose = reader.TokenType == JsonTokenType.String ? reader.GetString() : null;
+                            break;
+                        case "symptoms":
+                            if (reader.TokenType == JsonTokenType.StartArray)
+                            {
+                                var symptoms = new List<string>();
+                                while (reader.Read() && reader.TokenType != JsonTokenType.EndArray)
+                                {
+                                    if (reader.TokenType == JsonTokenType.String)
+                                        symptoms.Add(reader.GetString()!);
+                                }
+                                overdoseInfo.Symptoms = symptoms;
+                            }
+                            break;
+                        case "antidote":
+                            overdoseInfo.Antidote = reader.TokenType == JsonTokenType.String ? reader.GetString() : null;
+                            break;
+                        case "management":
+                            overdoseInfo.Management = reader.TokenType == JsonTokenType.String ? reader.GetString() : null;
+                            break;
+                        default:
+                            reader.Skip();
+                            break;
+                    }
+                }
+            }
+            
+            return overdoseInfo;
+        }
+        
+        return null;
+    }
+
+    public override void Write(Utf8JsonWriter writer, OverdoseInfoDto? value, JsonSerializerOptions options)
+    {
+        if (value == null)
+        {
+            writer.WriteNullValue();
+            return;
+        }
+        
+        writer.WriteStartObject();
+        if (value.ToxicDose != null) writer.WriteString("toxicDose", value.ToxicDose);
+        if (value.Symptoms != null && value.Symptoms.Count > 0)
+        {
+            writer.WriteStartArray("symptoms");
+            foreach (var symptom in value.Symptoms)
+                writer.WriteStringValue(symptom);
+            writer.WriteEndArray();
+        }
+        if (value.Antidote != null) writer.WriteString("antidote", value.Antidote);
+        if (value.Management != null) writer.WriteString("management", value.Management);
+        writer.WriteEndObject();
+    }
 }
