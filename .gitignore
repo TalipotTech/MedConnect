@@ -175,8 +175,6 @@ images/
 !MedConnect.API/appsettings.json
 !MedConnect.API/appsettings.Development.json
 # Legacy reference samples whose flutter/lib was dropped by lib/
-!claudemedanalysissample/**/lib/
-!claudemedanalysissample/**/lib/**
 !docs/legacy-specs/**/lib/
 !docs/legacy-specs/**/lib/**
 # Legacy-spec sample AI outputs (audit inputs). Sample appsettings.json files stay ignored (one holds a burned key).
