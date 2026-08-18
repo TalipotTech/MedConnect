@@ -75,7 +75,7 @@ dotnet user-secrets set "ConnectionStrings:SqlServer" "Server=127.0.0.1,51433;Da
 dotnet user-secrets list           # verify (Development env only — user-secrets are ignored in Production)
 # If you rotate SQLSERVER_SA_PASSWORD in .env: `docker compose -f docker-compose.local.yml down -v && up -d db` (SQL Server bakes the sa password at first init) and re-run the `set` above.
 dotnet user-secrets set "Claude:ApiKey" "<NEW key>"                       # Phase 0.5
-dotnet user-secrets set "ConnectionStrings:MongoDB" "<NEW Atlas free-tier URI>"
+dotnet user-secrets set "ConnectionStrings:MongoDB" "mongodb://localhost:27017/medconnect"   # local container (done 2026-08-18); Atlas URI only for Railway
 dotnet user-secrets set "Jwt:SecretKey" "<openssl rand -base64 48>"
 
 # 3. Schema + seed  (Phase 0.4 ✅ — done on this machine 2026-08-17)
@@ -161,7 +161,7 @@ curl -s https://api.anthropic.com/v1/messages -H "x-api-key: $KEY" -H "anthropic
 
 **MongoDB — where the app reads it**: `ConnectionStrings:MongoDB` (`Program.cs:64`, singleton `IMongoClient`; database name `medconnect` is hardcoded at `Program.cs:95`). The committed `appsettings.json` carries the placeholder `mongodb://localhost:27017/medconnect`; a real value goes into **user-secrets** locally (`cd MedConnect.API && dotnet user-secrets set "ConnectionStrings:MongoDB" "<uri>"`) and into the `ConnectionStrings__MongoDB` env var on Railway later. Two ways to get a URI:
 
-1. **Local container — zero sign-up, recommended for Phase 0.** Add to `docker-compose.local.yml`:
+1. **Local container — zero sign-up, what this machine uses (done 2026-08-18).** A stand-alone container `medconnect-mongo` (`mongo:7`, volume `medconnect-mongo-data`, port 27017) already exists — `docker start medconnect-mongo` if it is stopped. ⚠️ A stopped **MongoDB 8.0 Windows service** also exists on this machine; leave it stopped or it will fight the container for 27017. To fold the container into compose, add to `docker-compose.local.yml`:
    ```yaml
      mongo:
        image: mongo:7
@@ -173,7 +173,7 @@ curl -s https://api.anthropic.com/v1/messages -H "x-api-key: $KEY" -H "anthropic
    plus `medconnect-mongo-data:` under `volumes:`, then `docker compose -f docker-compose.local.yml up -d mongo`. The committed placeholder `mongodb://localhost:27017/medconnect` then works as-is — **but** the user-secrets store currently overrides it with the burned Atlas URI, so either delete that secret (`dotnet user-secrets remove "ConnectionStrings:MongoDB"`) or set it to the local URI. `Program.cs:68` sets `SslSettings`, but the driver only uses TLS when the URI asks for it (`tls=true` / `+srv`), so a plain `mongodb://localhost` works.
 2. **MongoDB Atlas free tier (M0)** — what production used and what Railway will use in Phase 4, so credentials created now can be reused. https://cloud.mongodb.com → create/open a project → *Build a Database* → **M0 Free** (region near you, e.g. Mumbai `ap-south-1`) → *Database Access*: add a database user with a **new** username/password (never the burned one) → *Network Access*: add your current IP (or `0.0.0.0/0` for dev only) → *Connect* → *Drivers* → copy `mongodb+srv://<user>:<password>@<cluster>.mongodb.net/` and append the DB name + options: `mongodb+srv://<user>:<password>@<cluster>.mongodb.net/medconnect?retryWrites=true&w=majority`. URL-encode special characters in the password (`@`→`%40`, `:`→`%3A`, `/`→`%2F`). Set via user-secrets as above.
 
-Verify either way: `dotnet run`, then `curl http://localhost:5000/api/AiModels/available` returns within a few seconds (today it hangs — §3 row 8) and lists the three Claude tiers + two Gemini models.
+Verify either way: `dotnet run`, then `curl http://localhost:5000/api/AiModels/available` returns within a few seconds (verified 2.7 s on 2026-08-18) and lists the three Claude tiers + two Gemini models.
 
 ### 1d. Legacy scripts (do not use for local dev any more)
 
@@ -243,7 +243,7 @@ Legend for "Current source": **AS** = `appsettings.json` (committed, burned valu
 | 5 | Seeder creates only Doctor + Pharmacy users; Admin/Lab/Patient registered manually; seeder SQL is **T-SQL** (`IF NOT EXISTS`, `[…]`, `GETUTCDATE()`) → **will not run on Postgres** | on a fresh DB, register the 3 users (§1b) | ✅ Phase 0.4 (as-is, per DECISIONS #8); Phase 1.5b (5-role C# seeder) |
 | 6 | ~~Retired Claude model IDs~~ → **fixed 2026-08-17** (`claude-haiku-4-5` / `claude-sonnet-4-6` / `claude-opus-4-8`; `AiModelConfigService` reads `Claude:Models:*` from config; the selected tier now actually reaches the API — DECISIONS #14) | live call still needs credits (row 7) | ✅ Phase 0.8 (code); verification pending credits |
 | 7 | New **Claude API key** — set in user-secrets 2026-08-17, `GET /v1/models` authenticates; **org has no credit balance** → every message call returns `invalid_request_error: credit balance too low` | Claude features 400 until credits are added (§1e) | 🔄 Phase 0.5 (human: add credits) |
-| 8 | **MongoDB** — user-secret still holds the burned Atlas URI; cluster unreachable. Worse than "features fail": `EnhancedMedicineCacheRepository`/`BasicMedicineCacheRepository` create indexes in their **constructors**, so any controller that injects `IMedicineInfoService` (`AiModelsController`, `PrescriptionScanController`, `MedicineController`, …) **hangs ~2 min** on first request | see §1e for how to get a URI and where to set it | 🔄 Phase 0.5 (human: local container or new Atlas cluster) |
+| 8 | ~~MongoDB unreachable / constructor hang~~ → **fixed 2026-08-18**: user-secret now `mongodb://localhost:27017/medconnect` (existing local `medconnect-mongo` container, `mongo:7`, volume `medconnect-mongo-data`); `/api/AiModels/available` → 200 in 2.7 s, `enhanced_medicine_cache`/`basic_medicine_cache` indexes created | Atlas M0 needed only for Railway (Phase 4) — §1e | ✅ |
 | 9 | **Google Application Default Credentials** + GCP project with billing (`gcloud auth application-default login`) — required by `GeminiOcrService`, `GeminiMedicineService`, `GeminiDiagnosisService`, `OcrRefinementController`, `StorageClient` | OCR / Gemini diagnosis / medicine-via-Gemini throw at first call; GCS client `null` → uploads NRE | **Phase 2** (`Gemini:Mode=ApiKey`, `Gemini:ApiKey`); until then Phase 0.5 says skip OCR testing |
 | 10 | **GCS bucket `medconnect-images-dev`** + public-object assumption in `ImagesController` | image upload/serve fails without GCP | **Phase 3** (`IFileStorage`, `Storage:Provider=Local`) |
 | 11 | `Database:Provider` flag not wired; `Program.cs` hard-wires `UseSqlServer` + Production→Cloud-SQL-Proxy rewrite; 4 Dapper repos + `DatabaseSeeder` contain T-SQL | cannot run on Postgres | **Phase 1** (1.2, 1.4, 1.5) |
