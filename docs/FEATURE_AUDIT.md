@@ -11,6 +11,8 @@
 
 ---
 
+> **Post-audit cleanup (2026-08-17, human-approved):** the sample-app trees under `docs/legacy-specs/` were deleted (all DUPLICATE/NOISE rows below plus the superseded sample `backend/` — 123 files). The ~42 unique reference artifacts were kept and flattened; table paths below are as audited. Path map: `AdRevenueModel/Suhamai-v2-Complete/.../backend/{Controllers,Services}/*` → `AdRevenueModel/backend-samples/`; `.../docs/AD_REVENUE_SYSTEM.md` → `AdRevenueModel/`; `.../flutter/lib/**/health_analysis*` → `AdRevenueModel/flutter-health-analysis-samples/`; `Suhamai-v2-Complete/suhamai-v2/flutter/lib/**` → `flutter-v2-shell-samples/`. The two sample `Program.cs` files carrying the burned Claude key were among the deletions (root `claudemedanalysissample/` still has copies — untouched, outside scope). `PhasesImp/` untouched.
+
 ## 1. Headline findings
 
 1. **The spec corpus is ~75% duplicates.** `docs/legacy-specs/` holds three copies of the same `Suhamai-v2-Complete/suhamai-v2/` tree (under `AdRevenueModel/`, `Clinical Decision Support System/`, and top-level), plus `Suhamai-v2-Implementation/` (a byte-identical subset) and `PhasesImp/` (PRD/TODO copies) and a **fourth** copy at repo root `claudemedanalysissample/`. Verified with `diff -rq` / md5. Unique artifacts across the whole corpus: ~45 files. Everything else is DUPLICATE or NOISE (`obj/`, `.vs/`, sample `.csproj`s).
