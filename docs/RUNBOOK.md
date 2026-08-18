@@ -148,6 +148,33 @@ Note: the in-app Browser pane cannot render Flutter (hidden pane → no frames �
 - Web release builds register **two** service workers (`web/sw.js` custom + Flutter's own) — irrelevant for `flutter run -d chrome` debug; revisit in Phase 4.6.
 - Codegen (only if models change): `flutter pub run build_runner build --delete-conflicting-outputs`.
 
+### 1e. Phase 0.5 — the two inputs still needed (Claude credits, MongoDB URI)
+
+**Claude**: the key is set (`dotnet user-secrets list` → `Claude:ApiKey`, 108 chars) and authenticates, but the Anthropic org behind it has **no prepaid credits**. Add some at https://console.anthropic.com → *Plans & Billing* → *Buy credits* ($5 is plenty for Phase 0). Then re-run the gate:
+
+```bash
+KEY=$(cd MedConnect.API && dotnet user-secrets list | grep '^Claude:ApiKey' | sed 's/^Claude:ApiKey = //')
+curl -s https://api.anthropic.com/v1/messages -H "x-api-key: $KEY" -H "anthropic-version: 2023-06-01" -H "content-type: application/json" \
+  -d '{"model":"claude-haiku-4-5","max_tokens":10,"messages":[{"role":"user","content":"Reply with exactly: OK"}]}'
+# expect "stop_reason":"end_turn" and a text block "OK"
+```
+
+**MongoDB — where the app reads it**: `ConnectionStrings:MongoDB` (`Program.cs:64`, singleton `IMongoClient`; database name `medconnect` is hardcoded at `Program.cs:95`). The committed `appsettings.json` carries the placeholder `mongodb://localhost:27017/medconnect`; a real value goes into **user-secrets** locally (`cd MedConnect.API && dotnet user-secrets set "ConnectionStrings:MongoDB" "<uri>"`) and into the `ConnectionStrings__MongoDB` env var on Railway later. Two ways to get a URI:
+
+1. **Local container — zero sign-up, recommended for Phase 0.** Add to `docker-compose.local.yml`:
+   ```yaml
+     mongo:
+       image: mongo:7
+       container_name: medconnect-mongo
+       ports: ["27017:27017"]
+       volumes: ["medconnect-mongo-data:/data/db"]
+       restart: unless-stopped
+   ```
+   plus `medconnect-mongo-data:` under `volumes:`, then `docker compose -f docker-compose.local.yml up -d mongo`. The committed placeholder `mongodb://localhost:27017/medconnect` then works as-is — **but** the user-secrets store currently overrides it with the burned Atlas URI, so either delete that secret (`dotnet user-secrets remove "ConnectionStrings:MongoDB"`) or set it to the local URI. `Program.cs:68` sets `SslSettings`, but the driver only uses TLS when the URI asks for it (`tls=true` / `+srv`), so a plain `mongodb://localhost` works.
+2. **MongoDB Atlas free tier (M0)** — what production used and what Railway will use in Phase 4, so credentials created now can be reused. https://cloud.mongodb.com → create/open a project → *Build a Database* → **M0 Free** (region near you, e.g. Mumbai `ap-south-1`) → *Database Access*: add a database user with a **new** username/password (never the burned one) → *Network Access*: add your current IP (or `0.0.0.0/0` for dev only) → *Connect* → *Drivers* → copy `mongodb+srv://<user>:<password>@<cluster>.mongodb.net/` and append the DB name + options: `mongodb+srv://<user>:<password>@<cluster>.mongodb.net/medconnect?retryWrites=true&w=majority`. URL-encode special characters in the password (`@`→`%40`, `:`→`%3A`, `/`→`%2F`). Set via user-secrets as above.
+
+Verify either way: `dotnet run`, then `curl http://localhost:5000/api/AiModels/available` returns within a few seconds (today it hangs — §3 row 8) and lists the three Claude tiers + two Gemini models.
+
 ### 1d. Legacy scripts (do not use for local dev any more)
 
 `Start-SqlServerProxy.ps1` (Cloud SQL Proxy → dead instance), `Start-Flutter-App.ps1` (checks for `cloud_sql_proxy` on port 5433 — even older Postgres-era assumption), `Deploy-*.ps1`, `Force-Deploy-Web.ps1`, `setup-gcp.ps1` → all move to `deploy/gcp/` in Phase 4.1. `Start-Api.ps1` is just `dotnet run`.
@@ -214,9 +241,9 @@ Legend for "Current source": **AS** = `appsettings.json` (committed, burned valu
 | 3 | ~~`dotnet user-secrets` store — csproj had no `<UserSecretsId>`~~ → **initialised 2026-08-17**; `ConnectionStrings:SqlServer` set to the local container | new machine: re-run `dotnet user-secrets set` (store is per-user, not in repo) | ✅ Phase 0.3 |
 | 4 | Fresh schema — no `Migrate()` on startup; **and EF migration 4 (`ChangeProviderIdToInt`) cannot be applied by `dotnet ef`** on SQL Server (Guid→int IDENTITY via AlterColumn) — needs the manual `database/ChangeProviderIdToInt_fresh_db.sql` between migrations 3 and 5 | `dotnet ef database update` stops at migration 4 with "To change the IDENTITY property…" | ✅ Phase 0.4 (procedure in §1b); moot in Phase 1 (fresh Npgsql initial migration) |
 | 5 | Seeder creates only Doctor + Pharmacy users; Admin/Lab/Patient registered manually; seeder SQL is **T-SQL** (`IF NOT EXISTS`, `[…]`, `GETUTCDATE()`) → **will not run on Postgres** | on a fresh DB, register the 3 users (§1b) | ✅ Phase 0.4 (as-is, per DECISIONS #8); Phase 1.5b (5-role C# seeder) |
-| 6 | **Retired Claude model IDs** in `appsettings.json` (`claude-3-haiku-20240307`, `claude-3-sonnet-20240229`, `claude-3-opus-20240229`) and `AiModelConfigService.cs`; usage-monitor pricing table only knows 3.x | every Claude call → 404 model not found | **Phase 0.8** |
-| 7 | New **Claude API key** (committed one is burned) | 401 from Anthropic | Phase 0.5 (user-secrets) |
-| 8 | **MongoDB Atlas** — committed creds burned / cluster status unknown | scan/medicine/diagnosis-doc/chat features fail; startup unaffected | Phase 0.5 (new free-tier cluster + URI in user-secrets) |
+| 6 | ~~Retired Claude model IDs~~ → **fixed 2026-08-17** (`claude-haiku-4-5` / `claude-sonnet-4-6` / `claude-opus-4-8`; `AiModelConfigService` reads `Claude:Models:*` from config; the selected tier now actually reaches the API — DECISIONS #14) | live call still needs credits (row 7) | ✅ Phase 0.8 (code); verification pending credits |
+| 7 | New **Claude API key** — set in user-secrets 2026-08-17, `GET /v1/models` authenticates; **org has no credit balance** → every message call returns `invalid_request_error: credit balance too low` | Claude features 400 until credits are added (§1e) | 🔄 Phase 0.5 (human: add credits) |
+| 8 | **MongoDB** — user-secret still holds the burned Atlas URI; cluster unreachable. Worse than "features fail": `EnhancedMedicineCacheRepository`/`BasicMedicineCacheRepository` create indexes in their **constructors**, so any controller that injects `IMedicineInfoService` (`AiModelsController`, `PrescriptionScanController`, `MedicineController`, …) **hangs ~2 min** on first request | see §1e for how to get a URI and where to set it | 🔄 Phase 0.5 (human: local container or new Atlas cluster) |
 | 9 | **Google Application Default Credentials** + GCP project with billing (`gcloud auth application-default login`) — required by `GeminiOcrService`, `GeminiMedicineService`, `GeminiDiagnosisService`, `OcrRefinementController`, `StorageClient` | OCR / Gemini diagnosis / medicine-via-Gemini throw at first call; GCS client `null` → uploads NRE | **Phase 2** (`Gemini:Mode=ApiKey`, `Gemini:ApiKey`); until then Phase 0.5 says skip OCR testing |
 | 10 | **GCS bucket `medconnect-images-dev`** + public-object assumption in `ImagesController` | image upload/serve fails without GCP | **Phase 3** (`IFileStorage`, `Storage:Provider=Local`) |
 | 11 | `Database:Provider` flag not wired; `Program.cs` hard-wires `UseSqlServer` + Production→Cloud-SQL-Proxy rewrite; 4 Dapper repos + `DatabaseSeeder` contain T-SQL | cannot run on Postgres | **Phase 1** (1.2, 1.4, 1.5) |
@@ -227,7 +254,7 @@ Legend for "Current source": **AS** = `appsettings.json` (committed, burned valu
 | 16 | `Program.cs:102` TODO — Vertex Prediction Client never registered; `ExportService` PDF is a stub | not a Phase 0 blocker | Phase 2.6 / Phase 5 |
 | 17 | ~~`flutter analyze` state unknown~~ → app **did not compile** (3 errors, fixed in 0.7 — see §1c); 245 warnings/infos remain | — | ✅ Phase 0.7 |
 | 19 | ~~`medconnect_app/lib/` (95 .dart) + `assets/images/` untracked~~ → **RESOLVED 2026-08-17**: `.gitignore` fixed (`3f8cfcc`), Flutter source committed (`3ae38a0`), compile fixes (`579f56f`). Also un-ignored: `web/manifest.json`, android debug manifest, macOS AppIcon json, `Properties/launchSettings.json`, `appsettings.Development.json`, sample `flutter/lib` dirs | `MedConnect.API/appsettings.json` remains ignored on purpose (never tracked; holds burned secrets) — a secret-free version is needed (API config chunk) | ✅ DECISIONS #12 |
-| 18 | ~28 MB of stray built JS in `medconnect_app/` (`current_deployed.js`, `deployed_*`, `version_*`), `repopack-output.txt`, `MedConnect.API/main_url_check.js` | repo bloat, noise | housekeeping (own reviewed task per CLAUDE.md §3) |
+| 18 | ~~~28 MB of stray built JS~~ → untracked in `f1612ea` (files stay on disk, ignored) | — | ✅ |
 
 ---
 
@@ -239,3 +266,25 @@ Legend for "Current source": **AS** = `appsettings.json` (committed, burned valu
 - [ ] Quick Login works for **all 5 roles** and each lands on its dashboard
 - [ ] (Phase 0.8) one Claude call succeeds — e.g. `GET /api/Medicine/info/paracetamol`
 - [ ] (Phase 2) one OCR scan succeeds via Gemini API key
+
+## 5. Phase 0 findings — what was broken or forgotten (0.10, 2026-08-17)
+
+Everything below surfaced while getting the app to run again; details in `docs/DECISIONS.md` #11–#15 and `docs/FEATURE_AUDIT.md`.
+
+**Broken on arrival**
+1. Flutter app **did not compile** (3 errors: phantom static `AppLogger.error(...)`, String→int id mismatch). Fixed minimally in 0.7 (`579f56f`).
+2. `medconnect_app/lib/` (95 Dart files) and `assets/images/` had **never been in git** — root `.gitignore` template rules (`lib/`, `images/`, `*.json`, `[Dd]ebug/`) swallowed them; `appsettings.json` and `launchSettings.json` likewise. Rescued in `3f8cfcc` / `3ae38a0` / `10e3881`.
+3. **Every Claude call failed** — retired model IDs in config *and* hardcoded in `AiModelConfigService`; the tier picker only ever changed `max_tokens`. Fixed in 0.8 (`f2f7cfc`).
+4. EF migration 4 **cannot be applied by `dotnet ef`** on SQL Server; the original hand-written script fails on a fresh DB. New `database/ChangeProviderIdToInt_fresh_db.sql` (0.4).
+5. Seeder is raw **T-SQL** and seeds only Doctor + Pharmacy (Admin/Lab/Patient registered by hand); will not run on Postgres → Phase 1.5b.
+6. Unreachable Mongo **hangs** the first request to any medicine-cache controller (index creation in repository constructors) — §1e.
+7. `AiModelsController`, `DiagnosisComparisonController`, `OcrRefinementController`, `ImagesController` and the minimal-API endpoints in `Program.cs` are **unauthenticated**; refresh tokens are stateless — Phase 5 security sprint (FEATURE_AUDIT B12).
+8. Docs overstate: `ExportService` PDF is a stub; `MedConnect.API/README.md` marks Auth/Consultations TODO (both done); `medconnect_app/README.md` claims delivery/maps/WebSocket (none exist).
+
+**Forgotten / never built** (→ Phase 5, FEATURE_AUDIT §3): health-analysis front-end and any Flutter caller for `MedicineController`/`HealthAnalysisController` (B1); enhanced-medicine `combinations`/`formulary` (B2); nearby-provider/guest UI (B3); role-select + Lab registration (B4); shells/appointments/documents/profile (B5); FCM/SMS (B6); CDSS treatment protocol/admission triage (B7); ad tier (B8 — product decision first); admin UI (B9); PDF export (B10); tests (B11); delivery module (B13 — EF entities only).
+
+**Config drift**: `Database:Provider`, `CORS:AllowedOrigins`, `Claude:Models:*` (until 0.8), `FileUpload` were declared but **never read** (§2). `Program.cs` rewrites the connection string for a Cloud SQL proxy whenever `ASPNETCORE_ENVIRONMENT=Production` — Railway will trigger it (Phase 4.4). Flutter ships the raw appspot URL; `api.suhamai.com` is commented out (Phase 4.6).
+
+**Housekeeping done during Phase 0**: ~28 MB debug JS untracked (`f1612ea`); four copies of the legacy sample tree reduced to 42 unique reference files (`4cb3358`, `d84c29c`); baseline committed in 14 chunks and `restart/railway-postgres` branched (`593aa48`).
+
+**Still open at Phase 0 close**: Claude credits + Mongo URI (§1e); root-doc consolidation (FEATURE_AUDIT §4) and secrets scrub in tracked docs (FEATURE_AUDIT §2) deferred to their own tasks; `PhasesImp/TODO.md` is a byte-identical dup of `docs/legacy-specs/TODO.md`.
