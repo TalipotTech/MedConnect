@@ -15,7 +15,7 @@ Goal: see the app work after the 7-month gap. Cloud SQL is gone (billing), so th
 - ✅ 0.6 API runs at :5000, Swagger loads, `/health` OK — verified 2026-08-17 (`/health` → 200 Healthy; `POST /api/auth/login` → 200 for all 5 roles). Note: done before 0.5 — no AI keys set yet, so AI endpoints will still fail
 - ✅ 0.7 Flutter web runs, Quick Login works for all 5 roles, walk through each dashboard — done 2026-08-17 (all 5 land on the right dashboard, 0 console errors). Required 2 minimal compile fixes (app did not build) — RUNBOOK §1c. 🔴 Discovered `medconnect_app/lib/` is git-ignored/untracked (`.gitignore:15`) — **decision pending** (DECISIONS #12)
 - ✅ 0.8 (code done 2026-08-17; live-call verification pending credits on the new key — DECISIONS #14) Fix retired Claude model IDs — **this is a code change, not just config**: `Services/AiModelConfigService.cs` hardcodes the retired catalog (`claude-3-haiku-20240307`, `claude-3-sonnet-20240229`, `claude-3-opus-20240229`) and `Claude:Models:*` in appsettings is never read. Update the catalog to current model IDs (verify names at docs.claude.com) AND make `AiModelConfigService` read `Claude:Models:*` from config with the (updated) hardcoded values as fallback. Also update `Claude:Model` / `Claude:DiagnosisModel` in appsettings and grep the whole repo for `claude-3` literals (`ClaudeUsageMonitorService` pricing table, `MedicineInfoService.cs:430`, service-constructor fallbacks).
-- ⬜ 0.9 Feature audit: reconcile spec docs against actual code → `docs/FEATURE_AUDIT.md` (see Prompt 0.6)
+- ✅ 0.9 Feature audit: reconcile spec docs against actual code → `docs/FEATURE_AUDIT.md` (see Prompt 0.6) — done 2026-08-17: ~190 spec files + 80 root docs classified; corpus is ~75% duplicates (4 copies of the Suhamai-v2 tree); Phase 5 backlog B1–B13 derived; secrets-in-docs scrub list (§2)
 - ⬜ 0.10 Write findings (what's broken/forgotten) into `docs/RUNBOOK.md`
 
 ## Phase 1 — PostgreSQL migration
@@ -59,6 +59,8 @@ Goal: see the app work after the 7-month gap. Cloud SQL is gone (billing), so th
 - ⬜ 4.8 Update `docs/RUNBOOK.md` with deploy commands
 
 ## Phase 5 — Resume features (separate planning; do not start)
+
+> Backlog source of truth: `docs/FEATURE_AUDIT.md` §3 (B1–B13).
 
 - ⏭️ Doctor prescription workflow polish · Lab role completion · Patient views
 - ⏭️ Mediscribe patient-chat port onto suhamai.com (against this API)
