@@ -9,6 +9,12 @@
     <UserSecretsId>5d8330ed-437d-4e8c-90f4-e656301f4139</UserSecretsId>
   </PropertyGroup>
 
+  <!-- SQL Server EF migrations archived during the Postgres migration (CLAUDE.md §3:
+       never delete; excluded from build). Active migrations live in Migrations/. -->
+  <ItemGroup>
+    <Compile Remove="Migrations_SqlServer_Archive\**" />
+  </ItemGroup>
+
   <!-- ========================================================================
        CORE WEB DEPENDENCIES
        ======================================================================== -->
