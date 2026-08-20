@@ -1,5 +1,5 @@
 using Dapper;
-using Microsoft.Data.SqlClient;
+using MedConnect.API.Data;
 using MedConnect.API.Models;
 using System.Data;
 
@@ -18,29 +18,27 @@ public interface IOtpRepository
 
 public class OtpRepository : IOtpRepository
 {
-    private readonly string _connectionString;
+    private readonly IDbConnectionFactory _connectionFactory;
     private readonly ILogger<OtpRepository> _logger;
 
-    public OtpRepository(IConfiguration configuration, ILogger<OtpRepository> logger)
+    public OtpRepository(IDbConnectionFactory connectionFactory, ILogger<OtpRepository> logger)
     {
-        _connectionString = configuration.GetConnectionString("SqlServer") 
-            ?? throw new InvalidOperationException("SqlServer connection string not found");
+        _connectionFactory = connectionFactory;
         _logger = logger;
     }
 
-    private IDbConnection CreateConnection() => new SqlConnection(_connectionString);
+    private IDbConnection CreateConnection() => _connectionFactory.CreateConnection();
 
     public async Task<Guid> CreateAsync(OtpVerification otp)
     {
         using var connection = CreateConnection();
-        
+
         const string sql = @"
-            INSERT INTO otp_verifications (Id, Phone, OtpCode, Purpose, IsUsed, ExpiresAt, CreatedAt)
-            VALUES (@Id, @Phone, @OtpCode, @Purpose, @IsUsed, @ExpiresAt, @CreatedAt);
-            SELECT @Id;";
+            INSERT INTO otp_verifications (""Id"", ""Phone"", ""OtpCode"", ""Purpose"", ""IsUsed"", ""ExpiresAt"", ""CreatedAt"")
+            VALUES (@Id, @Phone, @OtpCode, @Purpose, @IsUsed, @ExpiresAt, @CreatedAt)";
 
         var id = Guid.NewGuid();
-        
+
         await connection.ExecuteAsync(sql, new
         {
             Id = id,
@@ -59,45 +57,47 @@ public class OtpRepository : IOtpRepository
     public async Task<OtpVerification?> GetValidOtpAsync(string phone, string otpCode, string purpose)
     {
         using var connection = CreateConnection();
-        
+
         const string sql = @"
-            SELECT Id, Phone, OtpCode, Purpose, IsUsed, ExpiresAt, CreatedAt
+            SELECT ""Id"", ""Phone"", ""OtpCode"", ""Purpose"", ""IsUsed"", ""ExpiresAt"", ""CreatedAt""
             FROM otp_verifications
-            WHERE Phone = @Phone
-                AND OtpCode = @OtpCode
-                AND Purpose = @Purpose
-                AND IsUsed = 0
-                AND ExpiresAt > GETUTCDATE()
-            ORDER BY CreatedAt DESC";
+            WHERE ""Phone"" = @Phone
+                AND ""OtpCode"" = @OtpCode
+                AND ""Purpose"" = @Purpose
+                AND ""IsUsed"" = @IsUsed
+                AND ""ExpiresAt"" > @NowUtc
+            ORDER BY ""CreatedAt"" DESC";
 
         return await connection.QueryFirstOrDefaultAsync<OtpVerification>(sql, new
         {
             Phone = phone,
             OtpCode = otpCode,
-            Purpose = purpose
+            Purpose = purpose,
+            IsUsed = false,
+            NowUtc = DateTime.UtcNow
         });
     }
 
     public async Task<bool> MarkAsUsedAsync(Guid id)
     {
         using var connection = CreateConnection();
-        
-        const string sql = "UPDATE otp_verifications SET IsUsed = 1 WHERE Id = @Id";
-        
-        var affected = await connection.ExecuteAsync(sql, new { Id = id });
+
+        const string sql = @"UPDATE otp_verifications SET ""IsUsed"" = @IsUsed WHERE ""Id"" = @Id";
+
+        var affected = await connection.ExecuteAsync(sql, new { Id = id, IsUsed = true });
         return affected > 0;
     }
 
     public async Task CleanupExpiredAsync()
     {
         using var connection = CreateConnection();
-        
+
         const string sql = @"
             DELETE FROM otp_verifications
-            WHERE ExpiresAt < DATEADD(DAY, -7, GETUTCDATE())";
+            WHERE ""ExpiresAt"" < @CutoffUtc";
 
-        var affected = await connection.ExecuteAsync(sql);
-        
+        var affected = await connection.ExecuteAsync(sql, new { CutoffUtc = DateTime.UtcNow.AddDays(-7) });
+
         if (affected > 0)
         {
             _logger.LogInformation("Cleaned up {Count} expired OTP records", affected);
@@ -119,32 +119,30 @@ public interface IPrescriptionRefRepository
 
 public class PrescriptionRefRepository : IPrescriptionRefRepository
 {
-    private readonly string _connectionString;
+    private readonly IDbConnectionFactory _connectionFactory;
     private readonly ILogger<PrescriptionRefRepository> _logger;
 
-    public PrescriptionRefRepository(IConfiguration configuration, ILogger<PrescriptionRefRepository> logger)
+    public PrescriptionRefRepository(IDbConnectionFactory connectionFactory, ILogger<PrescriptionRefRepository> logger)
     {
-        _connectionString = configuration.GetConnectionString("SqlServer") 
-            ?? throw new InvalidOperationException("SqlServer connection string not found");
+        _connectionFactory = connectionFactory;
         _logger = logger;
     }
 
-    private IDbConnection CreateConnection() => new SqlConnection(_connectionString);
+    private IDbConnection CreateConnection() => _connectionFactory.CreateConnection();
 
     public async Task<int> CreateAsync(PrescriptionRef prescriptionRef)
     {
         using var connection = CreateConnection();
-        
-        const string sql = @"
+
+        var sql = $@"
             INSERT INTO prescription_refs (
-                MongoDocumentId, PatientId, ProviderId, DoctorId, 
-                ScannedBy, SharedAt, CreatedAt
+                ""MongoDocumentId"", ""PatientId"", ""ProviderId"", ""DoctorId"",
+                ""ScannedBy"", ""SharedAt"", ""CreatedAt""
             )
             VALUES (
                 @MongoDocumentId, @PatientId, @ProviderId, @DoctorId,
                 @ScannedBy, @SharedAt, @CreatedAt
-            );
-            SELECT CAST(SCOPE_IDENTITY() AS INT);";
+            ){_connectionFactory.Dialect.ReturnInsertedId()}";
 
         var id = await connection.ExecuteScalarAsync<int>(sql, new
         {
@@ -157,7 +155,7 @@ public class PrescriptionRefRepository : IPrescriptionRefRepository
             CreatedAt = DateTime.UtcNow
         });
 
-        _logger.LogInformation("Created prescription ref {PrescriptionRefId} for patient {PatientId}", 
+        _logger.LogInformation("Created prescription ref {PrescriptionRefId} for patient {PatientId}",
             id, prescriptionRef.PatientId);
         return id;
     }
@@ -165,12 +163,12 @@ public class PrescriptionRefRepository : IPrescriptionRefRepository
     public async Task<PrescriptionRef?> GetByIdAsync(int id)
     {
         using var connection = CreateConnection();
-        
+
         const string sql = @"
-            SELECT Id, MongoDocumentId, PatientId, ProviderId, DoctorId, 
-                   ScannedBy, SharedAt, CreatedAt
+            SELECT ""Id"", ""MongoDocumentId"", ""PatientId"", ""ProviderId"", ""DoctorId"",
+                   ""ScannedBy"", ""SharedAt"", ""CreatedAt""
             FROM prescription_refs
-            WHERE Id = @Id";
+            WHERE ""Id"" = @Id";
 
         return await connection.QueryFirstOrDefaultAsync<PrescriptionRef>(sql, new { Id = id });
     }
@@ -178,13 +176,13 @@ public class PrescriptionRefRepository : IPrescriptionRefRepository
     public async Task<List<PrescriptionRef>> GetByPatientIdAsync(long patientId, int page = 1, int pageSize = 20)
     {
         using var connection = CreateConnection();
-        
+
         const string sql = @"
-            SELECT Id, MongoDocumentId, PatientId, ProviderId, DoctorId, 
-                   ScannedBy, SharedAt, CreatedAt
+            SELECT ""Id"", ""MongoDocumentId"", ""PatientId"", ""ProviderId"", ""DoctorId"",
+                   ""ScannedBy"", ""SharedAt"", ""CreatedAt""
             FROM prescription_refs
-            WHERE PatientId = @PatientId
-            ORDER BY CreatedAt DESC
+            WHERE ""PatientId"" = @PatientId
+            ORDER BY ""CreatedAt"" DESC
             OFFSET @Offset ROWS
             FETCH NEXT @PageSize ROWS ONLY";
 
@@ -201,13 +199,13 @@ public class PrescriptionRefRepository : IPrescriptionRefRepository
     public async Task<List<PrescriptionRef>> GetByProviderIdAsync(int providerId, int page = 1, int pageSize = 20)
     {
         using var connection = CreateConnection();
-        
+
         const string sql = @"
-            SELECT Id, MongoDocumentId, PatientId, ProviderId, DoctorId, 
-                   ScannedBy, SharedAt, CreatedAt
+            SELECT ""Id"", ""MongoDocumentId"", ""PatientId"", ""ProviderId"", ""DoctorId"",
+                   ""ScannedBy"", ""SharedAt"", ""CreatedAt""
             FROM prescription_refs
-            WHERE ProviderId = @ProviderId
-            ORDER BY CreatedAt DESC
+            WHERE ""ProviderId"" = @ProviderId
+            ORDER BY ""CreatedAt"" DESC
             OFFSET @Offset ROWS
             FETCH NEXT @PageSize ROWS ONLY";
 
@@ -224,11 +222,11 @@ public class PrescriptionRefRepository : IPrescriptionRefRepository
     public async Task<bool> UpdateSharedAtAsync(int id)
     {
         using var connection = CreateConnection();
-        
+
         const string sql = @"
             UPDATE prescription_refs
-            SET SharedAt = @SharedAt
-            WHERE Id = @Id";
+            SET ""SharedAt"" = @SharedAt
+            WHERE ""Id"" = @Id";
 
         var affected = await connection.ExecuteAsync(sql, new
         {
@@ -245,23 +243,22 @@ public class PrescriptionRefRepository : IPrescriptionRefRepository
 /// </summary>
 public interface IAuditLogRepository
 {
-    Task LogAsync(int? userId, string action, string entityType, string entityId, 
+    Task LogAsync(int? userId, string action, string entityType, string entityId,
                   string? details, string? ipAddress, string? userAgent);
 }
 
 public class AuditLogRepository : IAuditLogRepository
 {
-    private readonly string _connectionString;
+    private readonly IDbConnectionFactory _connectionFactory;
     private readonly ILogger<AuditLogRepository> _logger;
 
-    public AuditLogRepository(IConfiguration configuration, ILogger<AuditLogRepository> logger)
+    public AuditLogRepository(IDbConnectionFactory connectionFactory, ILogger<AuditLogRepository> logger)
     {
-        _connectionString = configuration.GetConnectionString("SqlServer") 
-            ?? throw new InvalidOperationException("SqlServer connection string not found");
+        _connectionFactory = connectionFactory;
         _logger = logger;
     }
 
-    private IDbConnection CreateConnection() => new SqlConnection(_connectionString);
+    private IDbConnection CreateConnection() => _connectionFactory.CreateConnection();
 
     public async Task LogAsync(int? userId, string action, string entityType, string entityId,
                                 string? details, string? ipAddress, string? userAgent)
@@ -269,9 +266,9 @@ public class AuditLogRepository : IAuditLogRepository
         try
         {
             using var connection = CreateConnection();
-            
+
             const string sql = @"
-                INSERT INTO audit_logs (UserId, Action, EntityType, EntityId, Details, IPAddress, UserAgent, CreatedAt)
+                INSERT INTO audit_logs (""UserId"", ""Action"", ""EntityType"", ""EntityId"", ""Details"", ""IPAddress"", ""UserAgent"", ""CreatedAt"")
                 VALUES (@UserId, @Action, @EntityType, @EntityId, @Details, @IPAddress, @UserAgent, @CreatedAt)";
 
             await connection.ExecuteAsync(sql, new

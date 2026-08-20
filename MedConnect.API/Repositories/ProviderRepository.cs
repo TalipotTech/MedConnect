@@ -1,5 +1,5 @@
 using Dapper;
-using Microsoft.Data.SqlClient;
+using MedConnect.API.Data;
 using MedConnect.API.Models;
 using System.Data;
 using NetTopologySuite.Geometries;
@@ -27,31 +27,38 @@ public interface IProviderRepository
 
 public class ProviderRepository : IProviderRepository
 {
-    private readonly string _connectionString;
+    private readonly IDbConnectionFactory _connectionFactory;
+    private readonly SqlDialect _dialect;
     private readonly ILogger<ProviderRepository> _logger;
 
-    public ProviderRepository(IConfiguration configuration, ILogger<ProviderRepository> logger)
+    // Identifiers are double-quoted so the PascalCase column names work on both
+    // SQL Server (QUOTED_IDENTIFIER ON) and PostgreSQL (which folds unquoted to lowercase).
+    private readonly string _selectColumns;
+
+    public ProviderRepository(IDbConnectionFactory connectionFactory, ILogger<ProviderRepository> logger)
     {
-        _connectionString = configuration.GetConnectionString("SqlServer") 
-            ?? throw new InvalidOperationException("SqlServer connection string not found");
+        _connectionFactory = connectionFactory;
+        _dialect = connectionFactory.Dialect;
         _logger = logger;
+
+        _selectColumns = $@"
+                p.""Id"", p.""UserId"", p.""BusinessName"", p.""BusinessType"", p.""LicenseNumber"",
+                p.""GSTNumber"", p.""Address"", p.""City"", p.""State"", p.""Pincode"",
+                {_dialect.Lat(@"p.""Location""")} AS Latitude, {_dialect.Lng(@"p.""Location""")} AS Longitude,
+                p.""VerificationStatus"", p.""VerifiedAt"", p.""VerifiedBy"", p.""DocumentUrls"",
+                p.""IsActive"", p.""ServiceRadiusKm"", p.""DeliveryEnabled"", p.""CreatedAt"", p.""UpdatedAt""";
     }
 
-    private IDbConnection CreateConnection() => new SqlConnection(_connectionString);
+    private IDbConnection CreateConnection() => _connectionFactory.CreateConnection();
 
     public async Task<Provider?> GetByIdAsync(int id)
     {
         using var connection = CreateConnection();
-        
-        const string sql = @"
-            SELECT 
-                p.Id, p.UserId, p.BusinessName, p.BusinessType, p.LicenseNumber,
-                p.GSTNumber, p.Address, p.City, p.State, p.Pincode,
-                p.Location.Lat AS Latitude, p.Location.Long AS Longitude,
-                p.VerificationStatus, p.VerifiedAt, p.VerifiedBy, p.DocumentUrls,
-                p.IsActive, p.ServiceRadiusKm, p.DeliveryEnabled, p.CreatedAt, p.UpdatedAt
+
+        var sql = $@"
+            SELECT {_selectColumns}
             FROM providers p
-            WHERE p.Id = @Id";
+            WHERE p.""Id"" = @Id";
 
         return await connection.QueryFirstOrDefaultAsync<Provider>(sql, new { Id = id });
     }
@@ -59,16 +66,11 @@ public class ProviderRepository : IProviderRepository
     public async Task<Provider?> GetByUserIdAsync(long userId)
     {
         using var connection = CreateConnection();
-        
-        const string sql = @"
-            SELECT 
-                p.Id, p.UserId, p.BusinessName, p.BusinessType, p.LicenseNumber,
-                p.GSTNumber, p.Address, p.City, p.State, p.Pincode,
-                p.Location.Lat AS Latitude, p.Location.Long AS Longitude,
-                p.VerificationStatus, p.VerifiedAt, p.VerifiedBy, p.DocumentUrls,
-                p.IsActive, p.ServiceRadiusKm, p.DeliveryEnabled, p.CreatedAt, p.UpdatedAt
+
+        var sql = $@"
+            SELECT {_selectColumns}
             FROM providers p
-            WHERE p.UserId = @UserId";
+            WHERE p.""UserId"" = @UserId";
 
         return await connection.QueryFirstOrDefaultAsync<Provider>(sql, new { UserId = userId });
     }
@@ -76,17 +78,12 @@ public class ProviderRepository : IProviderRepository
     public async Task<Provider?> GetByPhoneAsync(string phone)
     {
         using var connection = CreateConnection();
-        
-        const string sql = @"
-            SELECT 
-                p.Id, p.UserId, p.BusinessName, p.BusinessType, p.LicenseNumber,
-                p.GSTNumber, p.Address, p.City, p.State, p.Pincode,
-                p.Location.Lat AS Latitude, p.Location.Long AS Longitude,
-                p.VerificationStatus, p.VerifiedAt, p.VerifiedBy, p.DocumentUrls,
-                p.IsActive, p.ServiceRadiusKm, p.DeliveryEnabled, p.CreatedAt, p.UpdatedAt
+
+        var sql = $@"
+            SELECT {_selectColumns}
             FROM providers p
-            INNER JOIN users u ON p.UserId = u.Id
-            WHERE u.Phone = @Phone";
+            INNER JOIN users u ON p.""UserId"" = u.""Id""
+            WHERE u.""Phone"" = @Phone";
 
         return await connection.QueryFirstOrDefaultAsync<Provider>(sql, new { Phone = phone });
     }
@@ -94,22 +91,21 @@ public class ProviderRepository : IProviderRepository
     public async Task<int> CreateAsync(Provider provider)
     {
         using var connection = CreateConnection();
-        
-        const string sql = @"
+
+        var sql = $@"
             INSERT INTO providers (
-                UserId, BusinessName, BusinessType, LicenseNumber, GSTNumber,
-                Address, City, State, Pincode, Location, VerificationStatus,
-                VerifiedAt, VerifiedBy, DocumentUrls, IsActive, ServiceRadiusKm,
-                DeliveryEnabled, CreatedAt, UpdatedAt
+                ""UserId"", ""BusinessName"", ""BusinessType"", ""LicenseNumber"", ""GSTNumber"",
+                ""Address"", ""City"", ""State"", ""Pincode"", ""Location"", ""VerificationStatus"",
+                ""VerifiedAt"", ""VerifiedBy"", ""DocumentUrls"", ""IsActive"", ""ServiceRadiusKm"",
+                ""DeliveryEnabled"", ""CreatedAt"", ""UpdatedAt""
             )
             VALUES (
                 @UserId, @BusinessName, @BusinessType, @LicenseNumber, @GSTNumber,
                 @Address, @City, @State, @Pincode,
-                geography::Point(@Latitude, @Longitude, 4326),
+                {_dialect.GeographyPoint},
                 @VerificationStatus, @VerifiedAt, @VerifiedBy, @DocumentUrls,
                 @IsActive, @ServiceRadiusKm, @DeliveryEnabled, @CreatedAt, @UpdatedAt
-            );
-            SELECT CAST(SCOPE_IDENTITY() AS INT);";
+            ){_dialect.ReturnInsertedId()}";
 
         var id = await connection.ExecuteScalarAsync<int>(sql, new
         {
@@ -142,32 +138,32 @@ public class ProviderRepository : IProviderRepository
     public async Task<bool> UpdateAsync(Provider provider)
     {
         using var connection = CreateConnection();
-        
-        const string sql = @"
+
+        var sql = $@"
             UPDATE providers
-            SET 
-                BusinessName = @BusinessName,
-                BusinessType = @BusinessType,
-                LicenseNumber = @LicenseNumber,
-                GSTNumber = @GSTNumber,
-                Address = @Address,
-                City = @City,
-                State = @State,
-                Pincode = @Pincode,
-                Location = CASE 
-                    WHEN @Latitude IS NOT NULL AND @Longitude IS NOT NULL 
-                    THEN geography::Point(@Latitude, @Longitude, 4326)
-                    ELSE Location
+            SET
+                ""BusinessName"" = @BusinessName,
+                ""BusinessType"" = @BusinessType,
+                ""LicenseNumber"" = @LicenseNumber,
+                ""GSTNumber"" = @GSTNumber,
+                ""Address"" = @Address,
+                ""City"" = @City,
+                ""State"" = @State,
+                ""Pincode"" = @Pincode,
+                ""Location"" = CASE
+                    WHEN @Latitude IS NOT NULL AND @Longitude IS NOT NULL
+                    THEN {_dialect.GeographyPoint}
+                    ELSE ""Location""
                 END,
-                VerificationStatus = @VerificationStatus,
-                VerifiedAt = @VerifiedAt,
-                VerifiedBy = @VerifiedBy,
-                DocumentUrls = @DocumentUrls,
-                IsActive = @IsActive,
-                ServiceRadiusKm = @ServiceRadiusKm,
-                DeliveryEnabled = @DeliveryEnabled,
-                UpdatedAt = @UpdatedAt
-            WHERE Id = @Id";
+                ""VerificationStatus"" = @VerificationStatus,
+                ""VerifiedAt"" = @VerifiedAt,
+                ""VerifiedBy"" = @VerifiedBy,
+                ""DocumentUrls"" = @DocumentUrls,
+                ""IsActive"" = @IsActive,
+                ""ServiceRadiusKm"" = @ServiceRadiusKm,
+                ""DeliveryEnabled"" = @DeliveryEnabled,
+                ""UpdatedAt"" = @UpdatedAt
+            WHERE ""Id"" = @Id";
 
         var affected = await connection.ExecuteAsync(sql, new
         {
@@ -198,27 +194,22 @@ public class ProviderRepository : IProviderRepository
     public async Task<bool> DeleteAsync(int id)
     {
         using var connection = CreateConnection();
-        
-        const string sql = "UPDATE providers SET IsActive = 0, UpdatedAt = @UpdatedAt WHERE Id = @Id";
-        
-        var affected = await connection.ExecuteAsync(sql, new { Id = id, UpdatedAt = DateTime.UtcNow });
+
+        const string sql = @"UPDATE providers SET ""IsActive"" = @IsActive, ""UpdatedAt"" = @UpdatedAt WHERE ""Id"" = @Id";
+
+        var affected = await connection.ExecuteAsync(sql, new { Id = id, IsActive = false, UpdatedAt = DateTime.UtcNow });
         return affected > 0;
     }
 
     public async Task<List<Provider>> GetPendingVerificationAsync()
     {
         using var connection = CreateConnection();
-        
-        const string sql = @"
-            SELECT 
-                p.Id, p.UserId, p.BusinessName, p.BusinessType, p.LicenseNumber,
-                p.GSTNumber, p.Address, p.City, p.State, p.Pincode,
-                p.Location.Lat AS Latitude, p.Location.Long AS Longitude,
-                p.VerificationStatus, p.VerifiedAt, p.VerifiedBy, p.DocumentUrls,
-                p.IsActive, p.ServiceRadiusKm, p.DeliveryEnabled, p.CreatedAt, p.UpdatedAt
+
+        var sql = $@"
+            SELECT {_selectColumns}
             FROM providers p
-            WHERE p.VerificationStatus = 'Pending'
-            ORDER BY p.CreatedAt DESC";
+            WHERE p.""VerificationStatus"" = 'Pending'
+            ORDER BY p.""CreatedAt"" DESC";
 
         var results = await connection.QueryAsync<Provider>(sql);
         return results.ToList();
@@ -227,15 +218,15 @@ public class ProviderRepository : IProviderRepository
     public async Task<bool> UpdateVerificationStatusAsync(int id, string status, int? verifiedBy)
     {
         using var connection = CreateConnection();
-        
+
         const string sql = @"
             UPDATE providers
-            SET 
-                VerificationStatus = @Status,
-                VerifiedAt = @VerifiedAt,
-                VerifiedBy = @VerifiedBy,
-                UpdatedAt = @UpdatedAt
-            WHERE Id = @Id";
+            SET
+                ""VerificationStatus"" = @Status,
+                ""VerifiedAt"" = @VerifiedAt,
+                ""VerifiedBy"" = @VerifiedBy,
+                ""UpdatedAt"" = @UpdatedAt
+            WHERE ""Id"" = @Id";
 
         var affected = await connection.ExecuteAsync(sql, new
         {
@@ -252,29 +243,25 @@ public class ProviderRepository : IProviderRepository
     public async Task<List<Provider>> SearchNearbyAsync(double latitude, double longitude, int radiusKm, string? businessType = null)
     {
         using var connection = CreateConnection();
-        
-        var sql = @"
-            SELECT 
-                p.Id, p.UserId, p.BusinessName, p.BusinessType, p.LicenseNumber,
-                p.GSTNumber, p.Address, p.City, p.State, p.Pincode,
-                p.Location.Lat AS Latitude, p.Location.Long AS Longitude,
-                p.VerificationStatus, p.VerifiedAt, p.VerifiedBy, p.DocumentUrls,
-                p.IsActive, p.ServiceRadiusKm, p.DeliveryEnabled, p.CreatedAt, p.UpdatedAt,
-                p.Location.STDistance(geography::Point(@Latitude, @Longitude, 4326)) / 1000.0 AS DistanceKm
+
+        var sql = $@"
+            SELECT {_selectColumns},
+                {_dialect.DistanceMeters(@"p.""Location""")} / 1000.0 AS DistanceKm
             FROM providers p
-            WHERE p.IsActive = 1
-                AND p.VerificationStatus = 'Approved'
-                AND p.Location.STDistance(geography::Point(@Latitude, @Longitude, 4326)) <= @RadiusKm * 1000";
+            WHERE p.""IsActive"" = @IsActive
+                AND p.""VerificationStatus"" = 'Approved'
+                AND {_dialect.DistanceMeters(@"p.""Location""")} <= @RadiusKm * 1000";
 
         if (!string.IsNullOrEmpty(businessType))
         {
-            sql += " AND p.BusinessType = @BusinessType";
+            sql += @" AND p.""BusinessType"" = @BusinessType";
         }
 
         sql += " ORDER BY DistanceKm ASC";
 
         var results = await connection.QueryAsync<Provider>(sql, new
         {
+            IsActive = true,
             Latitude = latitude,
             Longitude = longitude,
             RadiusKm = radiusKm,
@@ -287,24 +274,33 @@ public class ProviderRepository : IProviderRepository
     public async Task<int> GetTodayScansCountAsync(int providerId)
     {
         using var connection = CreateConnection();
-        
+
+        // UTC day boundary computed here instead of CAST(GETUTCDATE() AS DATE) so the SQL is portable
+        var dayStartUtc = DateTime.UtcNow.Date;
+
         const string sql = @"
             SELECT COUNT(*)
             FROM prescription_refs pr
-            WHERE pr.ProviderId = @ProviderId
-                AND CAST(pr.CreatedAt AS DATE) = CAST(GETUTCDATE() AS DATE)";
+            WHERE pr.""ProviderId"" = @ProviderId
+                AND pr.""CreatedAt"" >= @DayStartUtc
+                AND pr.""CreatedAt"" < @DayEndUtc";
 
-        return await connection.ExecuteScalarAsync<int>(sql, new { ProviderId = providerId });
+        return await connection.ExecuteScalarAsync<int>(sql, new
+        {
+            ProviderId = providerId,
+            DayStartUtc = dayStartUtc,
+            DayEndUtc = dayStartUtc.AddDays(1)
+        });
     }
 
     public async Task<int> GetTotalPatientsCountAsync(int providerId)
     {
         using var connection = CreateConnection();
-        
+
         const string sql = @"
-            SELECT COUNT(DISTINCT pr.PatientId)
+            SELECT COUNT(DISTINCT pr.""PatientId"")
             FROM prescription_refs pr
-            WHERE pr.ProviderId = @ProviderId";
+            WHERE pr.""ProviderId"" = @ProviderId";
 
         return await connection.ExecuteScalarAsync<int>(sql, new { ProviderId = providerId });
     }

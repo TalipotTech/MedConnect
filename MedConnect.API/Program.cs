@@ -277,6 +277,7 @@ builder.Services.AddHealthChecks();
 // ============================================================================
 
 // Repositories (Dapper-based)
+builder.Services.AddSingleton<MedConnect.API.Data.IDbConnectionFactory, MedConnect.API.Data.DbConnectionFactory>();
 builder.Services.AddScoped<MedConnect.API.Repositories.IProviderRepository, MedConnect.API.Repositories.ProviderRepository>();
 builder.Services.AddScoped<MedConnect.API.Repositories.IOtpRepository, MedConnect.API.Repositories.OtpRepository>();
 builder.Services.AddScoped<MedConnect.API.Repositories.IPrescriptionRefRepository, MedConnect.API.Repositories.PrescriptionRefRepository>();
