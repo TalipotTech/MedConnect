@@ -21,7 +21,7 @@ services:
       POSTGRES_USER: "${POSTGRES_USER:-medconnect}"
       POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env (copy from .env.example)}"
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      - "${POSTGRES_PORT:-55432}:5432"   # 55432: native Windows Postgres services grab 5432 (same convention as 51433 for SQL Server)
     volumes:
       - medconnect-postgres-data:/var/lib/postgresql/data
     healthcheck:
