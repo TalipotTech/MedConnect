@@ -133,6 +133,7 @@ Git shows ~30 files **deleted** under `medconnect_app/static/web/` and the same 
 - "Coming soon" snackbars: patient dashboard (My Prescriptions / Lab Results / Consultations), lab dashboard (Lab Tests / Recent Results)
 - Duplicate screens: two login screens, two medicine chat screens; `lib/screens/` folder parallel to `presentation/screens/`
 - Tests: only a placeholder `widget_test.dart` (`1+1==2`)
+- **Add-patient → list looks broken (by design, verified live 2026-08-20)**: `POST /api/patients` succeeds, but the list screen calls `GET /api/patients/search`, which returns only patients having ≥1 consultation with the logged-in doctor (`PatientsController.cs:134` — privacy scoping). A just-added patient is invisible until the prescription-scan flow creates a consultation; on a fresh DB the list is always empty. Fix candidates (Phase 5): navigate to patient detail after create (no filter on `GET /patients/{id}`), or add `CreatedByUserId` to Patients and include own-created patients in search (schema change — fold into Phase 1 if chosen early)
 
 ---
 

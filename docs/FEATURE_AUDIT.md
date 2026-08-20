@@ -61,6 +61,7 @@ All are the **known-burned** credentials (DECISIONS #7) — nothing new leaked, 
 | B11 | Automated tests (backend + Flutter) | `FLUTTER_TESTING_GUIDE.md` | placeholder `widget_test.dart` only |
 | B12 | Security: authorize minimal-API endpoints + 4 unprotected controllers; refresh-token store | `JWT_AUTHORIZATION_GUIDE.md` | already in MIGRATION_PLAN Phase 5 security sprint |
 | B13 | Delivery module (entities exist in EF: `Delivery`, `DeliveryAgent`, `DataAccessGrant`) | `PhasesImp/medconnect-v2.1-spec.md`, `medconnect_app/README.md` | tables only, no API/UI |
+| B14 | Add-patient UX gap: doctor creates a patient (`POST /api/patients` 201) but the list (`GET /api/patients/search`) hides them until a consultation exists (`PatientsController.cs:134` consultation-scoped filter, verified live 2026-08-20). Options: post-create navigate to detail screen, or `CreatedByUserId` column + include own-created in search | PROJECT_STATUS §4c | create + search + detail endpoints all work; only the filter/UX interplay |
 
 ## 4. Consolidation recommendations for root docs (no action taken)
 
