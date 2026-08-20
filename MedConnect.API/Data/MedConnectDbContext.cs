@@ -42,10 +42,17 @@ public class MedConnectDbContext : DbContext
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
-        
-        // SQL Server supports spatial types natively through NetTopologySuite
-        // No need for extensions like PostGIS
-        
+
+        // Both providers store spatial columns as "geography" (SQL Server native /
+        // PostGIS geography type); the JSON-string columns differ (nvarchar(max) vs text).
+        var isPostgres = Database.ProviderName == "Npgsql.EntityFrameworkCore.PostgreSQL";
+        var jsonStringColumnType = isPostgres ? "text" : "nvarchar(max)";
+
+        if (isPostgres)
+        {
+            modelBuilder.HasPostgresExtension("postgis");
+        }
+
         // User Configuration
         modelBuilder.Entity<User>(entity =>
         {
@@ -122,7 +129,7 @@ public class MedConnectDbContext : DbContext
             
             // SQL Server doesn't have native array types, store as JSON string with value converter
             entity.Property(e => e.SummaryTags)
-                .HasColumnType("nvarchar(max)")
+                .HasColumnType(jsonStringColumnType)
                 .HasConversion(
                     v => JsonSerializer.Serialize(v, (JsonSerializerOptions)null),
                     v => JsonSerializer.Deserialize<string[]>(v, (JsonSerializerOptions)null) ?? Array.Empty<string>()
@@ -187,7 +194,7 @@ public class MedConnectDbContext : DbContext
             
             // SQL Server doesn't have native array types, store as JSON string with value converter
             entity.Property(e => e.ServicesOffered)
-                .HasColumnType("nvarchar(max)")
+                .HasColumnType(jsonStringColumnType)
                 .HasConversion(
                     v => JsonSerializer.Serialize(v, (JsonSerializerOptions)null),
                     v => JsonSerializer.Deserialize<string[]>(v, (JsonSerializerOptions)null) ?? Array.Empty<string>()

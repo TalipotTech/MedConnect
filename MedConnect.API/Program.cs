@@ -25,37 +25,57 @@ builder.Host.UseSerilog();
 // DATABASE CONFIGURATION
 // ============================================================================
 
-// SQL Server with Spatial Support (Entity Framework Core)
+// Relational provider is a config switch: Database:Provider = Postgres | SqlServer
+// (CLAUDE.md §3 — provider switches are config flags, not code edits)
+var databaseProvider = builder.Configuration["Database:Provider"] ?? "SqlServer";
+
 builder.Services.AddDbContext<MedConnectDbContext>(options =>
 {
-    var connectionString = builder.Configuration.GetConnectionString("SqlServer");
-    
-    // For GCP Cloud SQL, use TCP connection through Cloud SQL Proxy in production
-    if (builder.Environment.IsProduction())
+    if (databaseProvider.Equals("Postgres", StringComparison.OrdinalIgnoreCase))
     {
-        var instanceConnectionName = builder.Configuration["Database:InstanceConnectionName"];
-        var databaseName = builder.Configuration["Database:DatabaseName"];
-        var username = builder.Configuration["Database:Username"];
-        var password = builder.Configuration["Database:Password"];
-        
-        // SQL Server on Cloud SQL uses TCP through Cloud SQL Proxy (localhost:1433)
-        connectionString = $"Server=localhost,1433;Database={databaseName};User Id={username};Password={password};TrustServerCertificate=true;Encrypt=true;";
+        var connectionString = builder.Configuration.GetConnectionString("Postgres");
+        options.UseNpgsql(connectionString, npgsqlOptions =>
+        {
+            npgsqlOptions.UseNetTopologySuite();
+            npgsqlOptions.EnableRetryOnFailure(
+                maxRetryCount: 5,
+                maxRetryDelay: TimeSpan.FromSeconds(30),
+                errorCodesToAdd: null
+            );
+            npgsqlOptions.CommandTimeout(180);
+        });
     }
-    
-    options.UseSqlServer(connectionString, sqlOptions =>
+    else
     {
-        sqlOptions.UseNetTopologySuite();
-        
-        // Enable retry on transient failures (network issues, timeouts, etc.)
-        sqlOptions.EnableRetryOnFailure(
-            maxRetryCount: 5,
-            maxRetryDelay: TimeSpan.FromSeconds(30),
-            errorNumbersToAdd: null
-        );
-        
-        // Command timeout (seconds) - useful for migrations and long-running queries
-        sqlOptions.CommandTimeout(180);
-    });
+        var connectionString = builder.Configuration.GetConnectionString("SqlServer");
+
+        // For GCP Cloud SQL, use TCP connection through Cloud SQL Proxy in production
+        if (builder.Environment.IsProduction())
+        {
+            var instanceConnectionName = builder.Configuration["Database:InstanceConnectionName"];
+            var databaseName = builder.Configuration["Database:DatabaseName"];
+            var username = builder.Configuration["Database:Username"];
+            var password = builder.Configuration["Database:Password"];
+
+            // SQL Server on Cloud SQL uses TCP through Cloud SQL Proxy (localhost:1433)
+            connectionString = $"Server=localhost,1433;Database={databaseName};User Id={username};Password={password};TrustServerCertificate=true;Encrypt=true;";
+        }
+
+        options.UseSqlServer(connectionString, sqlOptions =>
+        {
+            sqlOptions.UseNetTopologySuite();
+
+            // Enable retry on transient failures (network issues, timeouts, etc.)
+            sqlOptions.EnableRetryOnFailure(
+                maxRetryCount: 5,
+                maxRetryDelay: TimeSpan.FromSeconds(30),
+                errorNumbersToAdd: null
+            );
+
+            // Command timeout (seconds) - useful for migrations and long-running queries
+            sqlOptions.CommandTimeout(180);
+        });
+    }
 });
 
 // MongoDB with TLS configuration
