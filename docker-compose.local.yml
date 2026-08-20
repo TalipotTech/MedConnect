@@ -9,9 +9,29 @@
 #
 # Phase 0: `db` = SQL Server 2022 (matches the committed ConnectionStrings:SqlServer host/port
 #          127.0.0.1,51433 so only credentials change via user-secrets — see docs/RUNBOOK.md §1b).
-# Phase 1: a `postgres` service is added here; `db` stays, selectable via Database:Provider.
+# Phase 1: `postgres` = PostGIS-enabled Postgres 16 (the EF model maps geography columns,
+#          so plain postgres:16 will NOT work). `db` stays, selectable via Database:Provider.
 
 services:
+  postgres:
+    image: postgis/postgis:16-3.4
+    container_name: medconnect-postgres
+    environment:
+      POSTGRES_DB: "${POSTGRES_DB:-medconnect}"
+      POSTGRES_USER: "${POSTGRES_USER:-medconnect}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env (copy from .env.example)}"
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - medconnect-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+    restart: unless-stopped
+
   db:
     image: mcr.microsoft.com/mssql/server:2022-latest
     container_name: medconnect-sqlserver
@@ -35,3 +55,4 @@ services:
 
 volumes:
   medconnect-sqlserver-data:
+  medconnect-postgres-data:
