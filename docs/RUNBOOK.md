@@ -58,6 +58,16 @@ MedConnect.API/app.yaml                            |   6 +
 
 ### 1b. API — steps that work once Phase 0.2–0.5 land
 
+> **⚡ Phase 1 (2026-08-21): PostgreSQL is now the DEFAULT provider.** The steps below are the
+> Phase-0 SQL Server procedure, kept for the `Database:Provider=SqlServer` fallback path.
+> Current happy path: `docker compose -f docker-compose.local.yml up -d postgres` (PostGIS image,
+> host port **55432** — native 5432 clash, DECISIONS #16), user-secrets `ConnectionStrings:Postgres`
+> (+ optional `Database:Provider=Postgres`, now also the committed default), `dotnet ef database update`
+> (single `InitialPostgres` migration — **build first**, `--no-build` right after `migrations add`
+> silently applies nothing), `dotnet run`. The EF seeder now creates **all 5** test users itself —
+> no manual registration, no migration-4 hand-apply, no T-SQL seeder (both archived in
+> `Migrations_SqlServer_Archive/`). Dapper portability notes: `docs/DAPPER_AUDIT.md`.
+
 ```powershell
 # 0. Prereqs (present on this machine): .NET 8 SDK, Docker Desktop, dotnet-ef tool
 dotnet tool install --global dotnet-ef --version 8.*      # once
