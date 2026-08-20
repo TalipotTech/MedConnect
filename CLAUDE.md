@@ -63,8 +63,9 @@ These exist so we can later move to GCP / Azure / anywhere **without rewriting**
 ## 5. Local development (Phase 0 target state)
 
 ```bash
-# 1. Local SQL Server (Phase 0 only; Postgres from Phase 1)
-docker compose -f docker-compose.local.yml up -d db
+# 1. Local PostgreSQL (default since Phase 1; PostGIS image, host port 55432).
+#    SQL Server path still exists: Database:Provider=SqlServer + `up -d db`.
+docker compose -f docker-compose.local.yml up -d postgres
 
 # 2. API — Swagger at http://localhost:5000/swagger
 cd MedConnect.API && dotnet run

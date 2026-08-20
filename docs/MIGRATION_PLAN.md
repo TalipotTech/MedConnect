@@ -1,7 +1,7 @@
 # MIGRATION_PLAN.md — MedConnect restart
 
 > Status legend: ⬜ pending · 🔄 in progress · ✅ done · ⏭️ deferred
-> The agent updates this file as steps complete. **Active phase: 1 (PostgreSQL migration).** Phase 0 closed 2026-08-21; the Claude-credits half of 0.5 is deferred (⏭️) — live Claude calls stay 400 until credits are added, everything else verified
+> The agent updates this file as steps complete. **Active phase: 2 (Vertex → Gemini API key).** Phase 0 closed 2026-08-21 (0.5 credits half deferred); Phase 1 done 2026-08-21 — the app runs on Postgres by default (`Database:Provider`), SQL Server path preserved
 
 ## Phase 0 — Run locally again (SQL Server, zero code change)
 
@@ -20,17 +20,17 @@ Goal: see the app work after the 7-month gap. Cloud SQL is gone (billing), so th
 
 ## Phase 1 — PostgreSQL migration
 
-- ⬜ 1.1 Add `Npgsql.EntityFrameworkCore.PostgreSQL`; keep `Microsoft.EntityFrameworkCore.SqlServer` referenced
-- ⬜ 1.2 `Database:Provider` config flag — **currently declared in appsettings but NEVER READ anywhere**. Implement reading it: `UseNpgsql`/`UseSqlServer` switch in `Program.cs` + design-time factory (this is new handling, not an extension of existing handling)
-- ⬜ 1.3 Archive SQL Server migrations → `Migrations_SqlServer_Archive/` (csproj `<Compile Remove>`); generate fresh Npgsql initial migration. The T-SQL `Services/DatabaseSeeder.cs` moves to `Migrations_SqlServer_Archive/` too (see 1.5b)
-- ⬜ 1.4 Audit Dapper repositories for T-SQL-isms → file-by-file checklist in `docs/DAPPER_AUDIT.md` (scope: `Repositories/ProviderRepository.cs`, `Repositories/CommonRepositories.cs` ×3 repos, `EnhancedMedicineCacheRepository.cs`, `BasicMedicineCacheRepository.cs`; the seeder is **out of scope** — replaced in 1.5b)
+- ✅ 1.1 (2026-08-21) Add `Npgsql.EntityFrameworkCore.PostgreSQL`; keep `Microsoft.EntityFrameworkCore.SqlServer` referenced
+- ✅ 1.2 (2026-08-21; DECISIONS #16) `Database:Provider` config flag — **currently declared in appsettings but NEVER READ anywhere**. Implement reading it: `UseNpgsql`/`UseSqlServer` switch in `Program.cs` + design-time factory (this is new handling, not an extension of existing handling)
+- ✅ 1.3 (2026-08-21) Archive SQL Server migrations → `Migrations_SqlServer_Archive/` (csproj `<Compile Remove>`); generate fresh Npgsql initial migration. The T-SQL `Services/DatabaseSeeder.cs` moves to `Migrations_SqlServer_Archive/` too (see 1.5b)
+- ✅ 1.4 (2026-08-21 — audit AND fixes done, see docs/DAPPER_AUDIT.md; cache repos turned out to be Mongo, n/a) Audit Dapper repositories for T-SQL-isms → file-by-file checklist in `docs/DAPPER_AUDIT.md` (scope: `Repositories/ProviderRepository.cs`, `Repositories/CommonRepositories.cs` ×3 repos, `EnhancedMedicineCacheRepository.cs`, `BasicMedicineCacheRepository.cs`; the seeder is **out of scope** — replaced in 1.5b)
       (look for: `TOP n` → `LIMIT`, `GETDATE()/GETUTCDATE()` → `NOW()`, `ISNULL` → `COALESCE`, `[bracket]` identifiers → none/quotes, `NVARCHAR` casts, `SCOPE_IDENTITY()` → `RETURNING id`, `DATEADD/DATEDIFF`, `CHARINDEX` → `POSITION`, bit `1/0` vs `true/false`, `OFFSET/FETCH` → `LIMIT/OFFSET`, string concat `+` → `||`)
       ⚠️ Gotcha (hit live 2026-08-21): any hand-run or scripted DML against the SQL Server side that touches `patients` fails with Msg 1934 unless `QUOTED_IDENTIFIER` is ON — the table has a spatial index on `Location`. `sqlcmd` defaults it OFF: always pass `-I` (ADO.NET/EF/Dapper connections are unaffected — they default it ON). Applies to any Phase 1 data-export/compare scripts run via sqlcmd; Postgres has no equivalent problem.
-- ⬜ 1.4b Introduce a single `IDbConnectionFactory` that respects `Database:Provider` (returns `NpgsqlConnection` or `SqlConnection`) and route all 4 Dapper repositories through it — today each repository reads `ConnectionStrings:SqlServer` and builds its own connection independently (`ProviderRepository.cs:35`, `CommonRepositories.cs:26,127,259`)
-- ⬜ 1.5 Postgres 16 service added to `docker-compose.local.yml`; migrate, seed, run
-- ⬜ 1.5b Replace the T-SQL seeder with an idempotent C# seeder using the EF model + the app's own password hasher (BCrypt, same as `AuthController`), seeding **all 5 roles** (Admin, Doctor, Pharmacy, Lab, Patient with the CLAUDE.md §5 credentials), provider-neutral. Old T-SQL seeder archived per 1.3
-- ⬜ 1.6 Full smoke test on Postgres (5 roles + prescription scan flow + medicine info)
-- ⬜ 1.7 Log decision + any Dapper gotchas in `docs/DECISIONS.md`
+- ✅ 1.4b (2026-08-21) Introduce a single `IDbConnectionFactory` that respects `Database:Provider` (returns `NpgsqlConnection` or `SqlConnection`) and route all 4 Dapper repositories through it — today each repository reads `ConnectionStrings:SqlServer` and builds its own connection independently (`ProviderRepository.cs:35`, `CommonRepositories.cs:26,127,259`)
+- ✅ 1.5 (2026-08-21; postgis/postgis:16-3.4, host port 55432 — native 5432 clash) Postgres 16 service added to `docker-compose.local.yml`; migrate, seed, run
+- ✅ 1.5b (2026-08-21) Replace the T-SQL seeder with an idempotent C# seeder using the EF model + the app's own password hasher (BCrypt, same as `AuthController`), seeding **all 5 roles** (Admin, Doctor, Pharmacy, Lab, Patient with the CLAUDE.md §5 credentials), provider-neutral. Old T-SQL seeder archived per 1.3
+- ✅ 1.6 (2026-08-21) Full smoke test on Postgres — 5 role logins, profile, consultations, AiModels, Dapper provider get/nearby (PostGIS distance verified end-to-end incl. geography write via register), INSERT..RETURNING validated. ⏭️ scan flow + live medicine info remain blocked by deferred credits/Vertex (same as 0.5) — retest when Phase 2 lands
+- ✅ 1.7 (2026-08-21) Log decision + any Dapper gotchas in `docs/DECISIONS.md`
 
 ## Phase 2 — Vertex AI → Gemini API key
 
