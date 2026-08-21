@@ -12,27 +12,18 @@ namespace MedConnect.API.Services;
 /// </summary>
 public class GeminiDiagnosisService : IAiDiagnosisService
 {
-    private readonly IConfiguration _configuration;
     private readonly ILogger<GeminiDiagnosisService> _logger;
-    private readonly IHttpClientFactory _httpClientFactory;
-    private readonly string _projectId;
-    private readonly string _location;
+    private readonly IGeminiApiClient _geminiClient;
     private readonly string _model;
 
     public GeminiDiagnosisService(
-        IConfiguration configuration,
         ILogger<GeminiDiagnosisService> logger,
-        IHttpClientFactory httpClientFactory)
+        IGeminiApiClient geminiClient)
     {
-        _configuration = configuration;
         _logger = logger;
-        _httpClientFactory = httpClientFactory;
-        
-        _projectId = configuration["GCP:ProjectId"] 
-            ?? throw new InvalidOperationException("GCP ProjectId not configured");
-        _location = configuration["GCP:Location"] ?? "us-central1";
-        _model = configuration["VertexAI:FlashModel"] ?? "gemini-2.5-flash";
-        
+        _geminiClient = geminiClient;
+        _model = geminiClient.FlashModel;
+
         _logger.LogInformation("GeminiDiagnosisService initialized with model: {Model}", _model);
     }
 
@@ -47,12 +38,6 @@ public class GeminiDiagnosisService : IAiDiagnosisService
 
             var systemPrompt = GetClinicalDecisionSupportSystemPrompt();
             var userPrompt = BuildDiagnosisPrompt(extractedData, images);
-            
-            // Get access token
-            var accessToken = await GetAccessTokenAsync();
-            
-            // Prepare the API request
-            var endpoint = $"https://{_location}-aiplatform.googleapis.com/v1/projects/{_projectId}/locations/{_location}/publishers/google/models/{_model}:generateContent";
             
             var requestBody = new
             {
@@ -76,30 +61,9 @@ public class GeminiDiagnosisService : IAiDiagnosisService
                 }
             };
             
-            var jsonRequest = JsonSerializer.Serialize(requestBody, new JsonSerializerOptions 
-            { 
-                DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull 
-            });
-            
-            // Make the HTTP request
-            var httpClient = _httpClientFactory.CreateClient();
-            httpClient.DefaultRequestHeaders.Authorization = 
-                new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", accessToken);
-            httpClient.Timeout = TimeSpan.FromMinutes(3);
-            
-            var content = new StringContent(jsonRequest, Encoding.UTF8, "application/json");
-            
-            _logger.LogDebug("Sending diagnosis request to Vertex AI Gemini");
-            var response = await httpClient.PostAsync(endpoint, content);
-            
-            var responseContent = await response.Content.ReadAsStringAsync();
-            
-            if (!response.IsSuccessStatusCode)
-            {
-                _logger.LogError("Vertex AI API error: {StatusCode} - {Response}", 
-                    response.StatusCode, responseContent);
-                throw new Exception($"Vertex AI API returned {response.StatusCode}: {responseContent}");
-            }
+            _logger.LogDebug("Sending diagnosis request to Gemini");
+            var responseContent = await _geminiClient.GenerateContentAsync(
+                _model, requestBody, TimeSpan.FromMinutes(3));
 
             // Parse response
             var geminiResponse = JsonSerializer.Deserialize<GeminiResponse>(responseContent);
@@ -122,32 +86,6 @@ public class GeminiDiagnosisService : IAiDiagnosisService
             _logger.LogError(ex, "Error generating AI diagnosis suggestions with Gemini");
             throw;
         }
-    }
-
-    private async Task<string> GetAccessTokenAsync()
-    {
-        GoogleCredential credential;
-
-        if (_configuration.GetValue<bool>("GCP:UseApplicationDefaultCredentials"))
-        {
-            credential = await GoogleCredential.GetApplicationDefaultAsync();
-        }
-        else
-        {
-            var keyPath = _configuration["GCP:ServiceAccountKeyPath"];
-            if (string.IsNullOrEmpty(keyPath))
-            {
-                throw new InvalidOperationException("GCP service account key path not configured");
-            }
-
-            using var stream = new FileStream(keyPath, FileMode.Open, FileAccess.Read);
-            credential = GoogleCredential.FromStream(stream);
-        }
-
-        credential = credential.CreateScoped(new[] { "https://www.googleapis.com/auth/cloud-platform" });
-
-        var token = await credential.UnderlyingCredential.GetAccessTokenForRequestAsync();
-        return token ?? throw new InvalidOperationException("Failed to get access token");
     }
 
     private string GetClinicalDecisionSupportSystemPrompt()

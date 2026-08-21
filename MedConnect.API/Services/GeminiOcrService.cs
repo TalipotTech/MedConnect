@@ -209,26 +209,20 @@ public interface IGeminiOcrService
 public class GeminiOcrService : IGeminiOcrService
 {
     private readonly ILogger<GeminiOcrService> _logger;
-    private readonly IConfiguration _configuration;
-    private readonly IHttpClientFactory _httpClientFactory;
-    private readonly string _projectId;
-    private readonly string _location;
+    private readonly IGeminiApiClient _geminiClient;
     private readonly string _model;
     private readonly double _temperature;
     private readonly int _maxRetries;
-    
+
     public GeminiOcrService(
         IConfiguration configuration,
         ILogger<GeminiOcrService> logger,
-        IHttpClientFactory httpClientFactory)
+        IGeminiApiClient geminiClient)
     {
         _logger = logger;
-        _configuration = configuration;
-        _httpClientFactory = httpClientFactory;
-        
-        _projectId = configuration["GCP:ProjectId"] ?? throw new Exception("GCP:ProjectId not configured");
-        _location = configuration["GCP:Location"] ?? "us-central1";
-        _model = configuration["VertexAI:Model"] ?? "gemini-2.5-flash";
+        _geminiClient = geminiClient;
+
+        _model = configuration["VertexAI:Model"] ?? geminiClient.FlashModel;
         _temperature = configuration.GetValue<double>("VertexAI:Temperature", 0.1);
         _maxRetries = configuration.GetValue<int>("VertexAI:MaxRetries", 3);
     }
@@ -556,43 +550,17 @@ public class GeminiOcrService : IGeminiOcrService
         {
             try
             {
-                _logger.LogInformation("Calling Vertex AI Gemini API (attempt {Attempt}/{MaxRetries})", 
+                _logger.LogInformation("Calling Gemini API (attempt {Attempt}/{MaxRetries})",
                     retryCount + 1, _maxRetries);
-                
-                // Get access token
-                var accessToken = await GetAccessTokenAsync();
-                
-                // Prepare the API request
-                var endpoint = $"https://{_location}-aiplatform.googleapis.com/v1/projects/{_projectId}/locations/{_location}/publishers/google/models/{modelName}:generateContent";
-                
+
                 var requestBody = BuildVertexAIRequest(imageBytes, contentType, systemPrompt, userPrompt);
-                var jsonRequest = JsonSerializer.Serialize(requestBody, new JsonSerializerOptions 
-                { 
-                    DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull 
-                });
-                
-                // Make the HTTP request
-                var httpClient = _httpClientFactory.CreateClient();
-                httpClient.DefaultRequestHeaders.Authorization = 
-                    new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", accessToken);
-                httpClient.Timeout = TimeSpan.FromSeconds(120);
-                
-                var content = new StringContent(jsonRequest, Encoding.UTF8, "application/json");
-                var response = await httpClient.PostAsync(endpoint, content);
-                
-                var responseContent = await response.Content.ReadAsStringAsync();
-                
-                if (!response.IsSuccessStatusCode)
-                {
-                    _logger.LogError("Vertex AI API error: {StatusCode} - {Response}", 
-                        response.StatusCode, responseContent);
-                    throw new Exception($"Vertex AI API returned {response.StatusCode}: {responseContent}");
-                }
-                
+                var responseContent = await _geminiClient.GenerateContentAsync(
+                    modelName, requestBody, TimeSpan.FromSeconds(120));
+
                 // Parse response
                 var result = ParseVertexAIResponse<T>(responseContent);
-                
-                _logger.LogInformation("✅ Successfully extracted data from Vertex AI Gemini");
+
+                _logger.LogInformation("✅ Successfully extracted data from Gemini");
                 return result;
             }
             catch (Exception ex)
@@ -614,27 +582,6 @@ public class GeminiOcrService : IGeminiOcrService
         
         _logger.LogError(lastException, "Failed to extract data after {MaxRetries} attempts", _maxRetries);
         throw new Exception($"Failed to extract data after {_maxRetries} attempts", lastException);
-    }
-    
-    private async Task<string> GetAccessTokenAsync()
-    {
-        try
-        {
-            var credential = await GoogleCredential.GetApplicationDefaultAsync();
-            
-            if (credential.IsCreateScopedRequired)
-            {
-                credential = credential.CreateScoped("https://www.googleapis.com/auth/cloud-platform");
-            }
-            
-            var token = await credential.UnderlyingCredential.GetAccessTokenForRequestAsync();
-            return token;
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Failed to obtain access token");
-            throw new Exception("Failed to authenticate with Google Cloud", ex);
-        }
     }
     
     private object BuildVertexAIRequest(byte[] imageBytes, string contentType, string systemPrompt, string userPrompt)

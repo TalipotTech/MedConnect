@@ -155,6 +155,7 @@ builder.Services.AddHttpClient();
 // ============================================================================
 builder.Services.AddMemoryCache(); // For OCR caching
 builder.Services.AddScoped<IOcrCacheService, OcrCacheService>();
+builder.Services.AddSingleton<IGeminiApiClient, GeminiApiClient>();
 builder.Services.AddScoped<IGeminiOcrService, GeminiOcrService>();
 builder.Services.AddScoped<ICloudStorageService, CloudStorageService>();
 builder.Services.AddScoped<IModelSelectionService, ModelSelectionService>();
