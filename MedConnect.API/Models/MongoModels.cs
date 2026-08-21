@@ -36,7 +36,7 @@ public class ConsultationRecord
     
     [BsonElement("processing_model")]
     [JsonPropertyName("processing_model")]
-    public string ProcessingModel { get; set; } = "gemini-1.5-pro";
+    public string ProcessingModel { get; set; } = "unknown";
     
     [BsonElement("processed_at")]
     [JsonPropertyName("processed_at")]

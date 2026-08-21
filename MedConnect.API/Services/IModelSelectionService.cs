@@ -10,7 +10,7 @@ public interface IModelSelectionService
     /// </summary>
     /// <param name="imageBytes">Image data</param>
     /// <param name="documentType">Type of document (consultation, lab-result, prescription)</param>
-    /// <returns>Recommended model name (gemini-2.5-flash or gemini-3-pro-preview)</returns>
+    /// <returns>Recommended model name (configured VertexAI:FlashModel or VertexAI:ProModel)</returns>
     Task<string> SelectOptimalModelAsync(byte[] imageBytes, string documentType);
     
     /// <summary>

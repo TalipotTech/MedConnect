@@ -32,8 +32,8 @@ public class ModelSelectionService : IModelSelectionService
             // Flash model for clear, typed documents (complexity < 0.6)
             // Pro model for handwritten or low-quality scans (complexity >= 0.6)
             var selectedModel = complexity < 0.6 
-                ? _configuration["VertexAI:FlashModel"] ?? "gemini-2.5-flash"
-                : _configuration["VertexAI:ProModel"] ?? "gemini-3-pro-preview";
+                ? _configuration["VertexAI:FlashModel"] ?? GeminiApiClient.DefaultFlashModel
+                : _configuration["VertexAI:ProModel"] ?? GeminiApiClient.DefaultProModel;
             
             _logger.LogInformation(
                 "Selected {Model} for {DocumentType} (complexity: {Complexity:F2})", 
@@ -46,7 +46,7 @@ public class ModelSelectionService : IModelSelectionService
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Model selection failed, defaulting to Flash");
-            return _configuration["VertexAI:FlashModel"] ?? "gemini-2.5-flash";
+            return _configuration["VertexAI:FlashModel"] ?? GeminiApiClient.DefaultFlashModel;
         }
     }
     

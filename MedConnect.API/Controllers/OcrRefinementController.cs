@@ -16,6 +16,7 @@ namespace MedConnect.API.Controllers;
 public class OcrRefinementController : ControllerBase
 {
     private readonly IGeminiOcrService _geminiOcrService;
+    private readonly IGeminiApiClient _geminiClient;
     private readonly ICloudStorageService _cloudStorageService;
     private readonly IMongoCollection<OcrRefinement> _refinementsCollection;
     private readonly IMongoCollection<RegionExtraction> _regionExtractionsCollection;
@@ -23,11 +24,13 @@ public class OcrRefinementController : ControllerBase
 
     public OcrRefinementController(
         IGeminiOcrService geminiOcrService,
+        IGeminiApiClient geminiClient,
         ICloudStorageService cloudStorageService,
         IMongoDatabase mongoDatabase,
         ILogger<OcrRefinementController> logger)
     {
         _geminiOcrService = geminiOcrService;
+        _geminiClient = geminiClient;
         _cloudStorageService = cloudStorageService;
         _refinementsCollection = mongoDatabase.GetCollection<OcrRefinement>("ocr_refinements");
         _regionExtractionsCollection = mongoDatabase.GetCollection<RegionExtraction>("region_extractions");
@@ -71,7 +74,7 @@ public class OcrRefinementController : ControllerBase
             var result = await _geminiOcrService.ExtractConsultationDataAsync(
                 imageBytes, 
                 "image/jpeg", 
-                model: "gemini-2.5-pro");
+                model: _geminiClient.ProModel);
             stopwatch.Stop();
 
             // Estimate token usage based on typical Pro model usage
@@ -83,7 +86,7 @@ public class OcrRefinementController : ControllerBase
             {
                 ConsultationId = request.ConsultationId,
                 OriginalImageUrl = request.ImageUrl,
-                ModelUsed = "gemini-2.5-pro",
+                ModelUsed = _geminiClient.ProModel,
                 RefinedData = BsonDocument.Parse(System.Text.Json.JsonSerializer.Serialize(result)),
                 ConfidenceScore = result.OcrConfidence ?? 0.0,
                 TokenUsage = new BsonDocument
@@ -106,7 +109,7 @@ public class OcrRefinementController : ControllerBase
             {
                 Success = true,
                 RefinedData = result,
-                Model = "gemini-2.5-pro",
+                Model = _geminiClient.ProModel,
                 TokenUsage = new TokenUsageInfo
                 {
                     InputTokens = estimatedInputTokens,
@@ -248,13 +251,13 @@ public class OcrRefinementController : ControllerBase
             }
 
             // Extract data from the cropped region
-            _logger.LogInformation("Sending {ByteCount} byte cropped image to Vertex AI gemini-2.5-flash for OCR", croppedImageBytes.Length);
+            _logger.LogInformation("Sending {ByteCount} byte cropped image to Gemini {Model} for OCR", croppedImageBytes.Length, _geminiClient.FlashModel);
             
             var stopwatch = System.Diagnostics.Stopwatch.StartNew();
             var result = await _geminiOcrService.ExtractConsultationDataAsync(
                 croppedImageBytes, 
                 "image/jpeg",
-                model: "gemini-2.5-flash");
+                model: _geminiClient.FlashModel);
             stopwatch.Stop();
 
             _logger.LogInformation("Vertex AI returned result with confidence: {Confidence}, clinical_notes present: {HasNotes}", 
@@ -289,7 +292,7 @@ public class OcrRefinementController : ControllerBase
                     { "height", request.Region.Height }
                 },
                 ExtractedData = BsonDocument.Parse(System.Text.Json.JsonSerializer.Serialize(result)),
-                ModelUsed = "gemini-2.5-flash",
+                ModelUsed = _geminiClient.FlashModel,
                 ConfidenceScore = result.OcrConfidence ?? 0.0,
                 TokenUsage = new BsonDocument
                 {
@@ -409,7 +412,7 @@ public class OcrRefinementController : ControllerBase
         return Ok(new TokenUsageResponse
         {
             ConsultationId = consultationId,
-            Model = "gemini-2.5-flash",
+            Model = _geminiClient.FlashModel,
             InputTokens = 2500,
             OutputTokens = 800,
             TotalTokens = 3300,

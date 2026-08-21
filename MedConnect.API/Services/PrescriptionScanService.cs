@@ -28,6 +28,7 @@ public interface IPrescriptionScanService
 public class PrescriptionScanService : IPrescriptionScanService
 {
     private readonly IGeminiOcrService _ocrService;
+    private readonly IGeminiApiClient _geminiClient;
     private readonly ICloudStorageService _storageService;
     private readonly IMedicineInfoService _medicineService;
     private readonly IProviderRepository _providerRepository;
@@ -40,6 +41,7 @@ public class PrescriptionScanService : IPrescriptionScanService
 
     public PrescriptionScanService(
         IGeminiOcrService ocrService,
+        IGeminiApiClient geminiClient,
         ICloudStorageService storageService,
         IMedicineInfoService medicineService,
         IProviderRepository providerRepository,
@@ -50,6 +52,7 @@ public class PrescriptionScanService : IPrescriptionScanService
         ILogger<PrescriptionScanService> logger)
     {
         _ocrService = ocrService;
+        _geminiClient = geminiClient;
         _storageService = storageService;
         _medicineService = medicineService;
         _providerRepository = providerRepository;
@@ -793,7 +796,7 @@ public class PrescriptionScanService : IPrescriptionScanService
                 imageToProcess = fullImageBytes;
             }
 
-            var model = refineRequest.UseGeminiPro ? "gemini-2.5-pro" : "gemini-2.5-flash";
+            var model = refineRequest.UseGeminiPro ? _geminiClient.ProModel : _geminiClient.FlashModel;
             _logger.LogInformation("Calling OCR service with model: {Model}, Image size: {Size} bytes", model, imageToProcess.Length);
             
             var refinedOcrData = await _ocrService.ExtractPrescriptionDataAsync(imageToProcess, "image/jpeg", model);

@@ -24,6 +24,7 @@ public class ConsultationService : IConsultationService
     private readonly MedConnectDbContext _context;
     private readonly IMongoDatabase _mongodb;
     private readonly IGeminiOcrService _geminiOcr;
+    private readonly IGeminiApiClient _geminiClient;
     private readonly ICloudStorageService _storage;
     private readonly ILogger<ConsultationService> _logger;
     
@@ -31,12 +32,14 @@ public class ConsultationService : IConsultationService
         MedConnectDbContext context,
         IMongoDatabase mongodb,
         IGeminiOcrService geminiOcr,
+        IGeminiApiClient geminiClient,
         ICloudStorageService storage,
         ILogger<ConsultationService> logger)
     {
         _context = context;
         _mongodb = mongodb;
         _geminiOcr = geminiOcr;
+        _geminiClient = geminiClient;
         _storage = storage;
         _logger = logger;
     }
@@ -108,7 +111,7 @@ public class ConsultationService : IConsultationService
             DoctorId = doctorId,
             RawOcrText = ocrResult.RawText,
             OcrConfidence = ocrResult.ExtractedData?.OcrConfidence ?? 0.0,
-            ProcessingModel = ocrResult.ModelUsed ?? "gemini-1.5-pro",
+            ProcessingModel = ocrResult.ModelUsed ?? _geminiClient.FlashModel,
             ProcessedAt = DateTime.UtcNow,
             ExtractedData = MapToExtractedData(ocrResult.ExtractedData),
             CreatedAt = DateTime.UtcNow

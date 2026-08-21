@@ -25,6 +25,7 @@ public interface IDoctorPrescriptionService
 public class DoctorPrescriptionService : IDoctorPrescriptionService
 {
     private readonly IGeminiOcrService _ocrService;
+    private readonly IGeminiApiClient _geminiClient;
     private readonly ICloudStorageService _storageService;
     private readonly IMedicineInfoService _medicineService;
     private readonly IMongoDatabase _mongoDatabase;
@@ -34,6 +35,7 @@ public class DoctorPrescriptionService : IDoctorPrescriptionService
 
     public DoctorPrescriptionService(
         IGeminiOcrService ocrService,
+        IGeminiApiClient geminiClient,
         ICloudStorageService storageService,
         IMedicineInfoService medicineService,
         IMongoDatabase mongoDatabase,
@@ -41,6 +43,7 @@ public class DoctorPrescriptionService : IDoctorPrescriptionService
         ILogger<DoctorPrescriptionService> logger)
     {
         _ocrService = ocrService;
+        _geminiClient = geminiClient;
         _storageService = storageService;
         _medicineService = medicineService;
         _mongoDatabase = mongoDatabase;
@@ -83,7 +86,7 @@ public class DoctorPrescriptionService : IDoctorPrescriptionService
             _logger.LogInformation("Uploaded doctor prescription image to: {ImageUrl}", imageUrl);
 
             // Extract data using Gemini Flash 2.5 (same as pharmacy workflow)
-            var ocrData = await _ocrService.ExtractPrescriptionDataAsync(imageBytes, contentType, "gemini-2.5-flash");
+            var ocrData = await _ocrService.ExtractPrescriptionDataAsync(imageBytes, contentType, _geminiClient.FlashModel);
             _logger.LogInformation("OCR extraction completed with Gemini Flash 2.5, found {Count} medicines", 
                 ocrData.Medicines?.Count ?? 0);
 
@@ -257,7 +260,7 @@ public class DoctorPrescriptionService : IDoctorPrescriptionService
             }
 
             // Extract with Gemini Pro 2.5 (refinement model - same as pharmacy)
-            var model = refineRequest.UseGeminiPro ? "gemini-2.5-pro" : "gemini-2.5-flash";
+            var model = refineRequest.UseGeminiPro ? _geminiClient.ProModel : _geminiClient.FlashModel;
             _logger.LogInformation("Calling OCR service with model: {Model}, Image size: {Size} bytes", model, imageToProcess.Length);
             
             var refinedOcrData = await _ocrService.ExtractPrescriptionDataAsync(imageToProcess, "image/jpeg", model);

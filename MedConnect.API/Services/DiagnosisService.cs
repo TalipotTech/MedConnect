@@ -35,6 +35,7 @@ public class DiagnosisService : IDiagnosisService
     private readonly MedConnectDbContext _context;
     private readonly IMongoDatabase _mongodb;
     private readonly IGeminiOcrService _geminiOcr;
+    private readonly IGeminiApiClient _geminiClient;
     private readonly IAiDiagnosisService _aiDiagnosis;
     private readonly ICloudStorageService _storage;
     private readonly ILogger<DiagnosisService> _logger;
@@ -43,6 +44,7 @@ public class DiagnosisService : IDiagnosisService
         MedConnectDbContext context,
         IMongoDatabase mongodb,
         IGeminiOcrService geminiOcr,
+        IGeminiApiClient geminiClient,
         IAiDiagnosisService aiDiagnosis,
         ICloudStorageService storage,
         ILogger<DiagnosisService> logger)
@@ -50,6 +52,7 @@ public class DiagnosisService : IDiagnosisService
         _context = context;
         _mongodb = mongodb;
         _geminiOcr = geminiOcr;
+        _geminiClient = geminiClient;
         _aiDiagnosis = aiDiagnosis;
         _storage = storage;
         _logger = logger;
@@ -180,7 +183,7 @@ public class DiagnosisService : IDiagnosisService
                 {
                     RawText = JsonSerializer.Serialize(ocrResult),
                     Confidence = ocrResult.OcrConfidence ?? 0.0,
-                    ModelUsed = "gemini-1.5-pro",
+                    ModelUsed = _geminiClient.FlashModel,
                     ExtractedFields = new Dictionary<string, object>()
                 },
                 CapturedAt = DateTime.UtcNow

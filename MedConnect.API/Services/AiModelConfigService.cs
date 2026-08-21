@@ -52,7 +52,7 @@ public class AiModelConfigService : IAiModelConfigService
             {
                 AiModelType.GeminiFlash, new ModelConfig
                 {
-                    Name = configuration["VertexAI:FlashModel"] ?? "gemini-2.5-flash",
+                    Name = configuration["VertexAI:FlashModel"] ?? GeminiApiClient.DefaultFlashModel,
                     MaxTokens = 8192,
                     Provider = "gemini",
                     Description = "Google's fast model (free tier available)",
@@ -62,7 +62,7 @@ public class AiModelConfigService : IAiModelConfigService
             {
                 AiModelType.GeminiPro, new ModelConfig
                 {
-                    Name = configuration["VertexAI:ProModel"] ?? "gemini-2.5-pro",
+                    Name = configuration["VertexAI:ProModel"] ?? GeminiApiClient.DefaultProModel,
                     MaxTokens = 8192,
                     Provider = "gemini",
                     Description = "Google's premium model (higher quality)",
