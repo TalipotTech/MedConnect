@@ -1,7 +1,7 @@
 # MIGRATION_PLAN.md — MedConnect restart
 
 > Status legend: ⬜ pending · 🔄 in progress · ✅ done · ⏭️ deferred
-> The agent updates this file as steps complete. **Active phase: 2 (Vertex → Gemini API key).** Phase 0 closed 2026-08-21 (0.5 credits half deferred); Phase 1 done 2026-08-21 — the app runs on Postgres by default (`Database:Provider`), SQL Server path preserved
+> The agent updates this file as steps complete. **Active phase: 2 — code done 2026-08-21, only 2.5 (live OCR test) open, needs a Gemini API key.** Phase 0 closed (credits deferred); Phase 1 done — Postgres default
 
 ## Phase 0 — Run locally again (SQL Server, zero code change)
 
@@ -34,12 +34,12 @@ Goal: see the app work after the 7-month gap. Cloud SQL is gone (billing), so th
 
 ## Phase 2 — Vertex AI → Gemini API key
 
-- ⬜ 2.1 `Gemini:Mode` = `ApiKey` | `VertexAi` config flag; default `ApiKey`
-- ⬜ 2.2 New `GeminiApiClient` targeting `https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key=...` — same request shape (contents/parts, inline_data for images), same models (`gemini-2.5-flash`, `gemini-2.5-pro`)
-- ⬜ 2.3 `GeminiOcrService`, diagnosis services, refinement service route through the flag; Vertex path stays compiled
-- ⬜ 2.4 Replace legacy `gemini-1.5-pro` string references (MongoModels.cs, ConsultationService.cs, DiagnosisService.cs) with configured model names
-- ⬜ 2.5 OCR smoke test with a real prescription image; compare output vs expectations
-- ⬜ 2.6 Remove Vertex-only DI registrations from the default path (kept behind the flag)
+- ✅ 2.1 (2026-08-21) `Gemini:Mode` = `ApiKey` | `VertexAi` config flag; default `ApiKey`
+- ✅ 2.2 (2026-08-21) New `GeminiApiClient` targeting `https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent` (key via `x-goog-api-key` header, not query string). Same request shape. **Models: user decided Gemini 3 series** — Flash `gemini-3.7-flash` (stable), Pro `gemini-3.1-pro-preview` (3-series Pro is preview-tier as of Aug 2026; swap in config when stable) — DECISIONS #17
+- ✅ 2.3 (2026-08-21) `GeminiOcrService`, diagnosis services, refinement service route through the flag; Vertex path stays compiled (inside `GeminiApiClient`)
+- ✅ 2.4 (2026-08-21) Replace legacy `gemini-1.5-pro` string references (MongoModels.cs, ConsultationService.cs, DiagnosisService.cs) with configured model names — plus every hardcoded `gemini-2.5-*` in OcrRefinementController / DoctorPrescriptionService / PrescriptionScanService
+- 🔄 2.5 OCR smoke test with a real prescription image — **needs `Gemini:ApiKey` in user-secrets** (free: aistudio.google.com/apikey); startup + model catalog verified without it
+- ✅ 2.6 (2026-08-21) n/a on inspection — no Vertex-only DI existed (the Program.cs Vertex client was always a TODO comment); GCS StorageClient is Phase 3
 
 ## Phase 3 — Storage abstraction
 

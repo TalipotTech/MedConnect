@@ -11,7 +11,7 @@
 - **Frontend**: Flutter app in `medconnect_app/` (package `suhamai`) — iOS / Android / Web (PWA); Riverpod + GoRouter + Dio
 - **Databases**: PostgreSQL (structured data — see §4 migration) + MongoDB Atlas (documents: prescription scans, medicine cache, chat sessions, diagnosis docs)
 - **AI**:
-  - Gemini (`gemini-2.5-flash` default, `gemini-2.5-pro` refinement) → OCR of handwritten prescriptions / clinical notes
+  - Gemini (`gemini-3.7-flash` default, `gemini-3.1-pro-preview` refinement — 3-series since Phase 2) → OCR of handwritten prescriptions / clinical notes
   - Claude (Haiku / Sonnet / Opus via direct HTTP to `api.anthropic.com`) → medicine info, diagnosis, chatbot, health analysis
   - Model selection is runtime-configurable via `ModelSelectionService` + `AiModelsController`. ALL new AI features must route through this layer — never hardcode a model or call an AI provider from the frontend.
 - **Roles**: Admin, Doctor, Patient, Pharmacy, Lab, DeliveryAgent
@@ -54,7 +54,7 @@ These exist so we can later move to GCP / Azure / anywhere **without rewriting**
 
 - Connection strings: `ConnectionStrings:SqlServer` (local, port 51433 via old proxy convention), `ConnectionStrings:SqlServerProduction` (dead Cloud SQL socket path), `ConnectionStrings:MongoDB`. The Postgres migration adds `ConnectionStrings:Postgres`.
 - `Database:Provider` ALREADY EXISTS (currently `"SqlServer"`) — extend its handling, don't invent a new key. `Database` section also carries Cloud SQL fields (InstanceConnectionName, ServiceAccount) — leave them; they're inert off GCP.
-- Vertex config lives under `VertexAI:` (Model / FlashModel=`gemini-2.5-flash` / ProModel=`gemini-2.5-pro` / MaxRetries / Temperature). The new Gemini API-key mode should read the same model names.
+- Gemini model names live under `VertexAI:` (Model / FlashModel=`gemini-3.7-flash` / ProModel=`gemini-3.1-pro-preview` / MaxRetries / Temperature — section name is historical, BOTH modes read it). Transport: `Gemini:Mode` = `ApiKey` (default) | `VertexAi`, key in `Gemini:ApiKey` via user-secrets.
 - CORS section is `CORS:AllowedOrigins` (uppercase CORS).
 - `GCP:` section (ProjectId, BucketName=`medconnect-images-dev`, ServiceAccountKeyPath) — inert off GCP, preserved.
 - ⚠️ **KNOWN BUG**: `Claude:Model`, `Claude:DiagnosisModel`, and `Claude:Models:*` reference RETIRED models (`claude-3-haiku-20240307`, `claude-3-sonnet-20240229`, `claude-3-opus-20240229`). All Claude calls fail until these are updated to current IDs (e.g., `claude-haiku-4-5`, `claude-sonnet-4-5`, `claude-opus-4-5` — verify current names at docs.claude.com before setting). Fix in Phase 0.
