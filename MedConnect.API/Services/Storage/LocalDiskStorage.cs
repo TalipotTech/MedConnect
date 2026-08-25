@@ -3,15 +3,14 @@ namespace MedConnect.API.Services.Storage;
 /// <summary>
 /// IFileStorage on the local filesystem, rooted at Storage:LocalPath
 /// (default ./data/uploads under the content root; on Railway this is the mounted
-/// volume path). Viewable URLs go through the /api/images/file proxy —
-/// Storage:PublicBaseUrl (default http://localhost:5000) is prepended so stored
-/// records stay absolute, matching what clients expected from the GCS era.
+/// volume path). URLs are RELATIVE proxy paths (/api/images/file/{path}) so records
+/// survive domain changes; clients resolve them against their configured API base
+/// (DECISIONS #19). Reads still accept the absolute URLs older records contain.
 /// </summary>
 public class LocalDiskStorage : IFileStorage
 {
     private readonly ILogger<LocalDiskStorage> _logger;
     private readonly string _root;
-    private readonly string _publicBaseUrl;
 
     public LocalDiskStorage(
         IConfiguration configuration,
@@ -26,8 +25,6 @@ public class LocalDiskStorage : IFileStorage
             : Path.Combine(environment.ContentRootPath, configured));
         Directory.CreateDirectory(_root);
 
-        _publicBaseUrl = (configuration["Storage:PublicBaseUrl"] ?? "http://localhost:5000").TrimEnd('/');
-
         _logger.LogInformation("LocalDiskStorage rooted at {Root}", _root);
     }
 
@@ -39,9 +36,8 @@ public class LocalDiskStorage : IFileStorage
         Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
         await File.WriteAllBytesAsync(fullPath, bytes);
 
-        var url = $"{_publicBaseUrl}{FileStorageDefaults.ProxyRoutePrefix}{objectPath}";
         _logger.LogInformation("Stored {Bytes} bytes at {ObjectPath}", bytes.Length, objectPath);
-        return url;
+        return $"{FileStorageDefaults.ProxyRoutePrefix}{objectPath}";
     }
 
     public Task<Stream?> OpenReadAsync(string pathOrUrl)
@@ -73,7 +69,7 @@ public class LocalDiskStorage : IFileStorage
     public string GetPublicOrProxyUrl(string pathOrUrl, int expirationMinutes = 60)
     {
         var objectPath = FileStorageDefaults.NormalizeToObjectPath(pathOrUrl);
-        return $"{_publicBaseUrl}{FileStorageDefaults.ProxyRoutePrefix}{objectPath}";
+        return $"{FileStorageDefaults.ProxyRoutePrefix}{objectPath}";
     }
 
     private static string SanitizeFolder(string folder)

@@ -14,7 +14,18 @@ class ApiConstants {
     // Development (local)
     return 'http://127.0.0.1:5000/api';
   }
-  
+
+  /// API origin without the /api suffix, e.g. http://127.0.0.1:5000
+  static String get apiOrigin => baseUrl.replaceAll('/api', '');
+
+  /// Resolves a stored media URL for Image.network: since Phase 4 the backend
+  /// stores RELATIVE proxy paths (/api/images/file/...); older records hold
+  /// absolute URLs, which pass through unchanged.
+  static String resolveMediaUrl(String url) {
+    if (url.startsWith('http://') || url.startsWith('https://')) return url;
+    return url.startsWith('/') ? '$apiOrigin$url' : '$apiOrigin/$url';
+  }
+
   // Auth Endpoints
   static const String login = '/auth/login';
   static const String register = '/auth/register';

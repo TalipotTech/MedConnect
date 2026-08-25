@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/constants/api_constants.dart';
 import '../../data/models/lab_result_models.dart';
 import '../../data/repositories/lab_result_repository.dart';
 import '../widgets/app_layout.dart';
@@ -103,7 +104,7 @@ class _LabResultDetailScreenState
                   ClipRRect(
                     borderRadius: BorderRadius.circular(12),
                     child: Image.network(
-                      labResult.imageUrl!,
+                      ApiConstants.resolveMediaUrl(labResult.imageUrl!),
                       fit: BoxFit.cover,
                       width: double.infinity,
                       height: 200,

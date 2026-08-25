@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/constants/api_constants.dart';
 import '../../data/models/prescription_models.dart';
 import '../../data/repositories/prescription_repository.dart';
 import '../widgets/app_layout.dart';
@@ -114,7 +115,7 @@ class _PrescriptionDetailScreenState
                 ClipRRect(
                   borderRadius: BorderRadius.circular(12),
                   child: Image.network(
-                    prescription.imageUrl,
+                    ApiConstants.resolveMediaUrl(prescription.imageUrl),
                     fit: BoxFit.cover,
                     width: double.infinity,
                     height: 200,

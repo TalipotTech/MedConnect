@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:dio/dio.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../core/network/api_client.dart';
+import '../../core/constants/api_constants.dart';
 import '../widgets/app_layout.dart';
 import '../widgets/breadcrumbs.dart';
 import '../../data/repositories/diagnosis_repository.dart';
@@ -193,7 +194,7 @@ class _ConsultationDetailScreenState extends State<ConsultationDetailScreen> {
   
   String _getProxyImageUrl(String imageUrl) {
     final imageId = imageUrl.split('/').last;
-    return 'https://suhamai-api-dot-booming-being-472504-s5.el.r.appspot.com/api/images/consultation/$imageId';
+    return '${ApiConstants.apiOrigin}/api/images/consultation/$imageId';
   }
 
   @override
