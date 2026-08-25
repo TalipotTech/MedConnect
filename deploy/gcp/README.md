@@ -19,6 +19,8 @@
 | `Start-SqlServerProxy.ps1` | repo root | Ran `cloud-sql-proxy.exe` locally on port 51433 (the origin of the `127.0.0.1,51433` connection-string convention) |
 | `setup-gcp.ps1` | repo root | One-time project bootstrap (APIs, service accounts) |
 | `notes.md` | — (new) | Verbatim archive of GCP-specific code removed from `Program.cs` in Phase 4.4 (App Engine CORS middleware, Cloud SQL socket rewrite) with explanations |
+| `Dockerfile.appengine` | `MedConnect.API/Dockerfile` | App Engine Flex custom-runtime image — **bundles cloud_sql_proxy** (downloaded at build, started by start.sh on :1433). Replaced in Phase 4.2 by a proxy-free Railway Dockerfile |
+| `start.appengine.sh` | `MedConnect.API/start.sh` | Entrypoint that launched cloud_sql_proxy before the app when `DB_INSTANCE_CONNECTION_NAME` was set |
 
 `../android/Android-Deploy.ps1` (moved alongside) builds the Android APK/AAB — not GCP-specific.
 
