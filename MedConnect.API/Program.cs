@@ -528,22 +528,43 @@ app.MapPost("/api/v1/patients", async (
 .WithTags("Patients");
 
 // ============================================================================
-// DATABASE MIGRATION (Development only)
+// DATABASE MIGRATION & SEEDING (flag-driven — deploy/railway/README.md)
+// MIGRATE_ON_STARTUP=true  → Database.Migrate() at boot (single-instance Railway;
+//                            the alternative is `dotnet ef database update` from a
+//                            workstation over the public connection string)
+// SEED_TEST_USERS=true     → run the 5-test-user seeder (Development always seeds;
+//                            unset this in production once real accounts exist)
 // ============================================================================
-if (app.Environment.IsDevelopment())
+var migrateOnStartup = app.Configuration.GetValue<bool>("MIGRATE_ON_STARTUP", false);
+var seedTestUsers = app.Configuration.GetValue<bool>("SEED_TEST_USERS", false) || app.Environment.IsDevelopment();
+
+if (migrateOnStartup || seedTestUsers)
 {
     using var scope = app.Services.CreateScope();
     var dbContext = scope.ServiceProvider.GetRequiredService<MedConnectDbContext>();
-    
+
     try
     {
-        Log.Information("Checking database connection...");
-        await dbContext.Database.CanConnectAsync();
-        Log.Information("✅ Database connection successful");
-        
-        // Seed database with test data
-        var seeder = scope.ServiceProvider.GetRequiredService<DatabaseSeeder>();
-        await seeder.SeedAsync();
+        if (migrateOnStartup)
+        {
+            var pending = (await dbContext.Database.GetPendingMigrationsAsync()).ToList();
+            Log.Information("MIGRATE_ON_STARTUP: {Count} pending migration(s){List}",
+                pending.Count, pending.Count > 0 ? ": " + string.Join(", ", pending) : "");
+            await dbContext.Database.MigrateAsync();
+            Log.Information("✅ Database migrated");
+        }
+        else
+        {
+            Log.Information("Checking database connection...");
+            await dbContext.Database.CanConnectAsync();
+            Log.Information("✅ Database connection successful");
+        }
+
+        if (seedTestUsers)
+        {
+            var seeder = scope.ServiceProvider.GetRequiredService<DatabaseSeeder>();
+            await seeder.SeedAsync();
+        }
     }
     catch (Exception ex)
     {
