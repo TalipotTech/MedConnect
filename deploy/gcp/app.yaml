@@ -22,6 +22,13 @@ handlers:
   script: auto
   secure: always
 
+# ⚠️ SANITIZED 2026-08-25 (Phase 4.1). This file previously carried real values for
+# Database__Password, ConnectionStrings__MongoDB and Jwt__SecretKey. Those values are
+# in git history and were ALREADY on the burned-credentials list (docs/DECISIONS.md);
+# rotate before any GCP redeploy and never reuse them. Set the real values at deploy
+# time (e.g. `gcloud app deploy` with a generated app.yaml, or Secret Manager):
+#   required secrets: Database__Password, ConnectionStrings__MongoDB, Jwt__SecretKey,
+#                     Claude__ApiKey, Gemini__ApiKey (if Gemini__Mode=ApiKey)
 env_variables:
   ASPNETCORE_ENVIRONMENT: "Production"
   DB_INSTANCE_CONNECTION_NAME: "booming-being-472504-s5:us-central1:medconnect-sqlserver-db"
@@ -30,13 +37,14 @@ env_variables:
   GCP__UseApplicationDefaultCredentials: "true"
   VertexAI__Model: "gemini-2.5-flash"
   Database__Provider: "SqlServer"
+  Database__UseCloudSqlSocket: "true"
   Database__InstanceConnectionName: "booming-being-472504-s5:us-central1:medconnect-sqlserver-db"
   Database__DatabaseName: "medconnect"
   Database__Username: "sqlserver"
-  Database__Password: "Talipot@123"
+  Database__Password: "SET-AT-DEPLOY-TIME-DO-NOT-COMMIT"
   Database__ServiceAccount: "p550096046990-n2f9c9@gcp-sa-cloud-sql.iam.gserviceaccount.com"
-  ConnectionStrings__MongoDB: "mongodb+srv://medconnect_mongodb_user:Talipot%40123@m0.is272vl.mongodb.net/medconnect?retryWrites=true&w=majority&tls=true&tlsAllowInvalidCertificates=true"
-  Jwt__SecretKey: "medconnect-jwt-production-secret-key-2024-change-in-production-at-least-32-chars"
+  ConnectionStrings__MongoDB: "SET-AT-DEPLOY-TIME-DO-NOT-COMMIT"
+  Jwt__SecretKey: "SET-AT-DEPLOY-TIME-DO-NOT-COMMIT-min-32-chars"
   Jwt__Issuer: "MedConnect.API"
   Jwt__Audience: "MedConnect.Mobile"
   Jwt__AccessTokenExpirationMinutes: "30"
