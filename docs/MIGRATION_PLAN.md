@@ -1,7 +1,7 @@
 # MIGRATION_PLAN.md — MedConnect restart
 
 > Status legend: ⬜ pending · 🔄 in progress · ✅ done · ⏭️ deferred
-> The agent updates this file as steps complete. **Active phase: 4 — 4.1/4.4 done 2026-08-25; next 4.2 (Dockerfile) + 4.3 (railway README).** Phases 0/1/3 closed; Phase 2 code done (2.5 live OCR test deferred on Gemini billing). Session handoff: `docs/HANDOFF.md` (pre-Phase-3 snapshot)
+> The agent updates this file as steps complete. **Active phase: 4 — 4.1–4.4 done, 4.5 rehearsed locally & awaiting the human Railway deploy (deploy/railway/README.md); then 4.6 Flutter web → Vercel.** Phases 0/1/3 closed; Phase 2 code done (2.5 live OCR test deferred on Gemini billing). Session handoff: `docs/HANDOFF.md` (pre-Phase-3 snapshot)
 
 ## Phase 0 — Run locally again (SQL Server, zero code change)
 
@@ -51,10 +51,10 @@ Goal: see the app work after the 7-month gap. Cloud SQL is gone (billing), so th
 ## Phase 4 — Deployment
 
 - ✅ 4.1 (2026-08-25) Restructure: 10 GCP artifacts → `deploy/gcp/` (git mv, history kept) + `deploy/gcp/README.md` (per-file purpose + config-only road back); Android script → `deploy/android/`. **app.yaml sanitized** — it carried the burned SQL password / Mongo URI / JWT key; loud placeholders + required-env-var comment now (DECISIONS #19)
-- ⬜ 4.2 Review/author `Dockerfile` for Railway (multi-stage, .NET 8, listens on `PORT` env var Railway injects)
-- ⬜ 4.3 `deploy/railway/README.md`: service layout (api + postgres + volume), full env-var table (every `Section__Key`), first-deploy steps, `railway.toml` if useful
+- ✅ 4.2 (2026-08-25) Railway `MedConnect.API/Dockerfile`: multi-stage sdk→aspnet 8.0, non-root (image `app` user, uid 1654 — a `useradd` collides!), `--urls http://0.0.0.0:${PORT:-8080}`, curl HEALTHCHECK on /health, /data pre-created. Old Flex Dockerfile+start.sh (bundled cloud_sql_proxy) archived to deploy/gcp/. **Verified locally**: container ran as Production vs compose Postgres/Mongo on PORT=7080 — migrate+seed, login, upload to /data/uploads as non-root, proxy 200, Serilog to /data/logs, healthcheck healthy
+- ✅ 4.3 (2026-08-25) `deploy/railway/README.md`: service layout, **PostGIS decision** (custom service from postgis/postgis:16-3.4, NOT the stock template — DECISIONS #20), full env-var table incl. keyword-pair `ConnectionStrings__Postgres` composed from `${{Postgres.*}}` references, MIGRATE_ON_STARTUP/SEED_TEST_USERS flags, Serilog-to-volume override, first-deploy steps. No railway.toml needed (Root Directory = MedConnect.API, Dockerfile auto-detected)
 - ✅ 4.4 (2026-08-25) Standard `UseCors` from `CORS:AllowedOrigins` (7 localhost dev origins committed; deployed origins via `CORS__AllowedOrigins__N` env vars); hand-rolled App Engine middleware + catch-all OPTIONS route archived verbatim in `deploy/gcp/notes.md`. Cloud-SQL rewrite now requires `Database:Provider=SqlServer` AND `Database:UseCloudSqlSocket=true` (default false; set in deploy/gcp/app.yaml). Bonus (DECISIONS #18 watch item): Local storage emits **relative** `/api/images/file/...` URLs; Flutter `ApiConstants.resolveMediaUrl` + 3 screen fixes (incl. removing a hardcoded App Engine host in consultation_detail). Verified as ASPNETCORE_ENVIRONMENT=Production locally: Postgres boot w/o rewrite, login, preflight+ACAO for localhost:3000, unknown origin gets no ACAO, proxy serves Phase-3 file, fresh upload returns relative path
-- ⬜ 4.5 Deploy: Railway Postgres + volume + API; run EF migrations against Railway DB; seed
+- 🔄 4.5 Everything prepared and locally rehearsed (image, flags, README steps 1–5); **the actual Railway deploy is a human step** (dashboard/CLI login) — follow deploy/railway/README.md. Code-side 4.5 work (MIGRATE_ON_STARTUP / SEED_TEST_USERS) done 2026-08-25
 - ⬜ 4.6 Flutter web → Vercel/Netlify (fixes the old PWA cache problem: hashed assets, sane cache headers); `api_constants.dart` reads base URL cleanly per build
 - ⬜ 4.7 End-to-end smoke test on the deployed URL, all 5 roles
 - ⬜ 4.8 Update `docs/RUNBOOK.md` with deploy commands
