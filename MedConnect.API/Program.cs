@@ -157,7 +157,21 @@ builder.Services.AddMemoryCache(); // For OCR caching
 builder.Services.AddScoped<IOcrCacheService, OcrCacheService>();
 builder.Services.AddSingleton<IGeminiApiClient, GeminiApiClient>();
 builder.Services.AddScoped<IGeminiOcrService, GeminiOcrService>();
-builder.Services.AddScoped<ICloudStorageService, CloudStorageService>();
+// File storage is a config switch: Storage:Provider = Local | GCS | R2 (CLAUDE.md §3).
+// StorageClient (GCS SDK) is only resolved when the GCS provider is selected.
+var storageProvider = builder.Configuration["Storage:Provider"] ?? "Local";
+switch (storageProvider.ToLowerInvariant())
+{
+    case "gcs":
+        builder.Services.AddSingleton<MedConnect.API.Services.Storage.IFileStorage, MedConnect.API.Services.Storage.GcsStorage>();
+        break;
+    case "r2":
+        builder.Services.AddSingleton<MedConnect.API.Services.Storage.IFileStorage, MedConnect.API.Services.Storage.R2Storage>();
+        break;
+    default:
+        builder.Services.AddSingleton<MedConnect.API.Services.Storage.IFileStorage, MedConnect.API.Services.Storage.LocalDiskStorage>();
+        break;
+}
 builder.Services.AddScoped<IModelSelectionService, ModelSelectionService>();
 builder.Services.AddScoped<IExportService, ExportService>();
 builder.Services.AddScoped<IConsultationService, ConsultationService>();

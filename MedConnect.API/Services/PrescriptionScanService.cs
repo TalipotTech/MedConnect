@@ -9,6 +9,7 @@ using Dapper;
 using System.Data;
 using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.Processing;
+using MedConnect.API.Services.Storage;
 
 namespace MedConnect.API.Services;
 
@@ -29,7 +30,7 @@ public class PrescriptionScanService : IPrescriptionScanService
 {
     private readonly IGeminiOcrService _ocrService;
     private readonly IGeminiApiClient _geminiClient;
-    private readonly ICloudStorageService _storageService;
+    private readonly IFileStorage _storageService;
     private readonly IMedicineInfoService _medicineService;
     private readonly IProviderRepository _providerRepository;
     private readonly IMongoDatabase _mongoDatabase;
@@ -42,7 +43,7 @@ public class PrescriptionScanService : IPrescriptionScanService
     public PrescriptionScanService(
         IGeminiOcrService ocrService,
         IGeminiApiClient geminiClient,
-        ICloudStorageService storageService,
+        IFileStorage storageService,
         IMedicineInfoService medicineService,
         IProviderRepository providerRepository,
         IMongoDatabase mongoDatabase,
@@ -99,7 +100,7 @@ public class PrescriptionScanService : IPrescriptionScanService
             }
 
             // Step 2: Upload image to Cloud Storage
-            var imageUrl = await _storageService.UploadImageAsync(imageBytes, contentType, "prescriptions");
+            var imageUrl = await _storageService.UploadAsync(imageBytes, contentType, "prescriptions");
 
             // Step 3: Extract data using Gemini OCR
             var ocrData = await _ocrService.ExtractPrescriptionDataAsync(imageBytes, contentType);
@@ -246,7 +247,7 @@ public class PrescriptionScanService : IPrescriptionScanService
             _logger.LogInformation("Processing patient scan for patient {PatientId}", patientId);
 
             // Upload image
-            var imageUrl = await _storageService.UploadImageAsync(imageBytes, contentType, "prescriptions");
+            var imageUrl = await _storageService.UploadAsync(imageBytes, contentType, "prescriptions");
 
             // Extract data using OCR
             var ocrData = await _ocrService.ExtractPrescriptionDataAsync(imageBytes, contentType);
@@ -746,7 +747,7 @@ public class PrescriptionScanService : IPrescriptionScanService
             var imageUrl = prescription.ImageUrl;
             
             _logger.LogInformation("Downloading prescription image from GCS: {ImageUrl}", imageUrl);
-            var fullImageBytes = await _storageService.DownloadImageAsync(imageUrl);
+            var fullImageBytes = await _storageService.DownloadAsync(imageUrl);
             
             if (fullImageBytes == null || fullImageBytes.Length == 0)
             {
@@ -785,7 +786,7 @@ public class PrescriptionScanService : IPrescriptionScanService
 
                 // Upload cropped image to GCS for history reference
                 var croppedFileName = $"refinements/{prescriptionId}_{DateTime.UtcNow:yyyyMMddHHmmss}_crop.jpg";
-                croppedImageUrl = await _storageService.UploadImageAsync(imageToProcess, "image/jpeg", "refinements");
+                croppedImageUrl = await _storageService.UploadAsync(imageToProcess, "image/jpeg", "refinements");
                 
                 _logger.LogInformation("Cropped image uploaded to: {CroppedImageUrl}", croppedImageUrl);
             }
@@ -847,7 +848,7 @@ public class PrescriptionScanService : IPrescriptionScanService
                     // Try to generate a signed URL, fall back to regular URL if it fails
                     try
                     {
-                        var signedUrl = _storageService.GetSignedUrl(croppedImageUrl, expirationMinutes: 7 * 24 * 60);
+                        var signedUrl = _storageService.GetPublicOrProxyUrl(croppedImageUrl, expirationMinutes: 7 * 24 * 60);
                         historyEntry["croppedImageUrl"] = signedUrl;
                         _logger.LogInformation("Generated signed URL for cropped image (7 days expiration)");
                     }

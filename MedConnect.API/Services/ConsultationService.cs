@@ -3,6 +3,7 @@ using MedConnect.API.Models;
 using Microsoft.EntityFrameworkCore;
 using MongoDB.Driver;
 using System.Text.Json;
+using MedConnect.API.Services.Storage;
 
 namespace MedConnect.API.Services;
 
@@ -25,7 +26,7 @@ public class ConsultationService : IConsultationService
     private readonly IMongoDatabase _mongodb;
     private readonly IGeminiOcrService _geminiOcr;
     private readonly IGeminiApiClient _geminiClient;
-    private readonly ICloudStorageService _storage;
+    private readonly IFileStorage _storage;
     private readonly ILogger<ConsultationService> _logger;
     
     public ConsultationService(
@@ -33,7 +34,7 @@ public class ConsultationService : IConsultationService
         IMongoDatabase mongodb,
         IGeminiOcrService geminiOcr,
         IGeminiApiClient geminiClient,
-        ICloudStorageService storage,
+        IFileStorage storage,
         ILogger<ConsultationService> logger)
     {
         _context = context;
@@ -69,7 +70,7 @@ public class ConsultationService : IConsultationService
         
         // Step 3: Upload image to cloud storage
         _logger.LogInformation("Uploading consultation image to cloud storage");
-        var imageUrl = await _storage.UploadImageAsync(imageBytes, contentType, "consultations");
+        var imageUrl = await _storage.UploadAsync(imageBytes, contentType, "consultations");
         _logger.LogInformation("Image uploaded: {ImageUrl}", imageUrl);
         
         // Step 4: Process image with Gemini OCR

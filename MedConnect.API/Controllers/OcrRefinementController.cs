@@ -7,6 +7,7 @@ using MongoDB.Bson;
 using MongoDB.Driver;
 using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.Processing;
+using MedConnect.API.Services.Storage;
 
 namespace MedConnect.API.Controllers;
 
@@ -17,7 +18,7 @@ public class OcrRefinementController : ControllerBase
 {
     private readonly IGeminiOcrService _geminiOcrService;
     private readonly IGeminiApiClient _geminiClient;
-    private readonly ICloudStorageService _cloudStorageService;
+    private readonly IFileStorage _cloudStorageService;
     private readonly IMongoCollection<OcrRefinement> _refinementsCollection;
     private readonly IMongoCollection<RegionExtraction> _regionExtractionsCollection;
     private readonly ILogger<OcrRefinementController> _logger;
@@ -25,7 +26,7 @@ public class OcrRefinementController : ControllerBase
     public OcrRefinementController(
         IGeminiOcrService geminiOcrService,
         IGeminiApiClient geminiClient,
-        ICloudStorageService cloudStorageService,
+        IFileStorage cloudStorageService,
         IMongoDatabase mongoDatabase,
         ILogger<OcrRefinementController> logger)
     {
@@ -61,7 +62,7 @@ public class OcrRefinementController : ControllerBase
             _logger.LogInformation("Downloading image from GCS: {ImagePath}", imagePath);
             
             // Download the image from Google Cloud Storage using authenticated service
-            var imageBytes = await _cloudStorageService.DownloadImageByPathAsync(imagePath);
+            var imageBytes = await _cloudStorageService.DownloadAsync(imagePath);
             
             if (imageBytes == null)
             {
@@ -151,7 +152,7 @@ public class OcrRefinementController : ControllerBase
             }
 
             // Download the full image
-            var imageBytes = await _cloudStorageService.DownloadImageByPathAsync(imagePath);
+            var imageBytes = await _cloudStorageService.DownloadAsync(imagePath);
             
             if (imageBytes == null)
             {

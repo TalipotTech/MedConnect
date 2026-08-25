@@ -9,6 +9,7 @@ using System.Security.Claims;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using MedConnect.API.Data;
+using MedConnect.API.Services.Storage;
 
 namespace MedConnect.API.Controllers;
 
@@ -25,7 +26,7 @@ public class ProviderController : ControllerBase
     private readonly IOtpService _otpService;
     private readonly IClaudeAiService _claudeService;
     private readonly IGeminiOcrService _geminiService;
-    private readonly ICloudStorageService _storageService;
+    private readonly IFileStorage _storageService;
     private readonly IAuditLogRepository _auditLogRepository;
     private readonly MedConnectDbContext _context;
     private readonly ILogger<ProviderController> _logger;
@@ -36,7 +37,7 @@ public class ProviderController : ControllerBase
         IOtpService otpService,
         IClaudeAiService claudeService,
         IGeminiOcrService geminiService,
-        ICloudStorageService storageService,
+        IFileStorage storageService,
         IAuditLogRepository auditLogRepository,
         MedConnectDbContext context,
         ILogger<ProviderController> logger)

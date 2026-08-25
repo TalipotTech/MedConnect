@@ -1,59 +1,55 @@
 using Google.Cloud.Storage.V1;
 
-namespace MedConnect.API.Services;
+namespace MedConnect.API.Services.Storage;
 
-public interface ICloudStorageService
-{
-    Task<string> UploadImageAsync(byte[] imageBytes, string contentType, string folder);
-    Task<byte[]?> DownloadImageAsync(string imageUrl);
-    Task<byte[]?> DownloadImageByPathAsync(string objectPath);
-    Task DeleteImageAsync(string imageUrl);
-    string GetSignedUrl(string imageUrl, int expirationMinutes = 60);
-}
-
-public class CloudStorageService : ICloudStorageService
+/// <summary>
+/// IFileStorage over Google Cloud Storage — the pre-Phase-3 CloudStorageService logic
+/// preserved verbatim (public-ACL attempt with uniform-access fallback on upload,
+/// signed URLs for viewing), selectable again with Storage:Provider=GCS on GCP.
+/// </summary>
+public class GcsStorage : IFileStorage
 {
     private readonly StorageClient _storageClient;
     private readonly IConfiguration _configuration;
-    private readonly ILogger<CloudStorageService> _logger;
+    private readonly ILogger<GcsStorage> _logger;
     private readonly string _bucketName;
-    
-    public CloudStorageService(
+
+    public GcsStorage(
         StorageClient storageClient,
         IConfiguration configuration,
-        ILogger<CloudStorageService> logger)
+        ILogger<GcsStorage> logger)
     {
         _storageClient = storageClient;
         _configuration = configuration;
         _logger = logger;
-        
+
         _bucketName = configuration["GCP:BucketName"] ?? throw new Exception("GCP:BucketName not configured");
     }
-    
-    public async Task<string> UploadImageAsync(byte[] imageBytes, string contentType, string folder)
+
+    public async Task<string> UploadAsync(byte[] bytes, string contentType, string folder)
     {
         try
         {
-            var fileName = $"{folder}/{Guid.NewGuid()}{GetFileExtension(contentType)}";
-            
+            var fileName = $"{folder}/{Guid.NewGuid()}{FileStorageDefaults.ExtensionFor(contentType)}";
+
             _logger.LogInformation("Uploading image to GCS: {FileName}", fileName);
-            
+
             // Try to upload with public ACL first (for refinement images)
             var makePublic = folder == "refinements";
-            
+
             try
             {
-                var options = makePublic 
+                var options = makePublic
                     ? new UploadObjectOptions { PredefinedAcl = PredefinedObjectAcl.PublicRead }
                     : null;
-                
-                var obj = await _storageClient.UploadObjectAsync(
+
+                await _storageClient.UploadObjectAsync(
                     bucket: _bucketName,
                     objectName: fileName,
                     contentType: contentType,
-                    source: new MemoryStream(imageBytes),
+                    source: new MemoryStream(bytes),
                     options: options);
-                
+
                 var publicUrl = $"https://storage.googleapis.com/{_bucketName}/{fileName}";
                 _logger.LogInformation("Image uploaded successfully with ACL: {Url}", publicUrl);
                 return publicUrl;
@@ -62,13 +58,13 @@ public class CloudStorageService : ICloudStorageService
             {
                 // Bucket uses uniform access, retry without ACL
                 _logger.LogWarning("Bucket uses uniform access, uploading without ACL");
-                
-                var obj = await _storageClient.UploadObjectAsync(
+
+                await _storageClient.UploadObjectAsync(
                     bucket: _bucketName,
                     objectName: fileName,
                     contentType: contentType,
-                    source: new MemoryStream(imageBytes));
-                
+                    source: new MemoryStream(bytes));
+
                 var publicUrl = $"https://storage.googleapis.com/{_bucketName}/{fileName}";
                 _logger.LogInformation("Image uploaded successfully (uniform access): {Url}", publicUrl);
                 return publicUrl;
@@ -80,101 +76,68 @@ public class CloudStorageService : ICloudStorageService
             throw;
         }
     }
-    
-    public async Task<byte[]?> DownloadImageAsync(string imageUrl)
+
+    public async Task<Stream?> OpenReadAsync(string pathOrUrl)
     {
-        try
-        {
-            var fileName = ExtractFileNameFromUrl(imageUrl);
-            
-            using var ms = new MemoryStream();
-            await _storageClient.DownloadObjectAsync(_bucketName, fileName, ms);
-            
-            return ms.ToArray();
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Error downloading image from GCS: {Url}", imageUrl);
-            return null;
-        }
+        var bytes = await DownloadAsync(pathOrUrl);
+        return bytes == null ? null : new MemoryStream(bytes);
     }
-    
-    public async Task<byte[]?> DownloadImageByPathAsync(string objectPath)
+
+    public async Task<byte[]?> DownloadAsync(string pathOrUrl)
     {
         try
         {
-            _logger.LogInformation("Downloading from GCS bucket {Bucket}, path: {Path}", _bucketName, objectPath);
-            
+            var objectPath = ObjectPath(pathOrUrl);
+
             using var ms = new MemoryStream();
             await _storageClient.DownloadObjectAsync(_bucketName, objectPath, ms);
-            
+
             return ms.ToArray();
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Error downloading image from GCS path: {Path}", objectPath);
+            _logger.LogError(ex, "Error downloading image from GCS: {Url}", pathOrUrl);
             return null;
         }
     }
-    
-    public async Task DeleteImageAsync(string imageUrl)
+
+    public async Task DeleteAsync(string pathOrUrl)
     {
         try
         {
-            var fileName = ExtractFileNameFromUrl(imageUrl);
-            await _storageClient.DeleteObjectAsync(_bucketName, fileName);
-            
-            _logger.LogInformation("Image deleted: {FileName}", fileName);
+            var objectPath = ObjectPath(pathOrUrl);
+            await _storageClient.DeleteObjectAsync(_bucketName, objectPath);
+
+            _logger.LogInformation("Image deleted: {FileName}", objectPath);
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Error deleting image from GCS: {Url}", imageUrl);
+            _logger.LogError(ex, "Error deleting image from GCS: {Url}", pathOrUrl);
         }
     }
-    
-    private static string GetFileExtension(string contentType)
-    {
-        return contentType.ToLower() switch
-        {
-            "image/jpeg" or "image/jpg" => ".jpg",
-            "image/png" => ".png",
-            "image/gif" => ".gif",
-            "image/webp" => ".webp",
-            _ => ".jpg"
-        };
-    }
-    
-    private string ExtractFileNameFromUrl(string imageUrl)
-    {
-        var uri = new Uri(imageUrl);
-        var path = uri.AbsolutePath;
-        
-        // Remove leading /bucket-name/
-        var bucketPrefix = $"/{_bucketName}/";
-        if (path.StartsWith(bucketPrefix))
-        {
-            return path.Substring(bucketPrefix.Length);
-        }
-        
-        // Handle https://storage.googleapis.com/bucket/file format
-        var segments = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
-        if (segments.Length >= 2)
-        {
-            return string.Join("/", segments.Skip(1));
-        }
-        
-        return path.TrimStart('/');
-    }
-    
-    public string GetSignedUrl(string imageUrl, int expirationMinutes = 60)
+
+    public async Task<bool> ExistsAsync(string pathOrUrl)
     {
         try
         {
-            var fileName = ExtractFileNameFromUrl(imageUrl);
+            await _storageClient.GetObjectAsync(_bucketName, ObjectPath(pathOrUrl));
+            return true;
+        }
+        catch (Google.GoogleApiException ex) when (ex.HttpStatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            return false;
+        }
+    }
+
+    public string GetPublicOrProxyUrl(string pathOrUrl, int expirationMinutes = 60)
+    {
+        try
+        {
+            var fileName = ObjectPath(pathOrUrl);
             _logger.LogInformation("Generating signed URL for file: {FileName}", fileName);
-            
+
             UrlSigner urlSigner;
-            
+
             // Try to use service account key file if available (local development)
             var keyPath = _configuration["GCP:ServiceAccountKeyPath"];
             if (!string.IsNullOrEmpty(keyPath))
@@ -183,7 +146,7 @@ public class CloudStorageService : ICloudStorageService
                 {
                     keyPath = Path.Combine(Directory.GetCurrentDirectory(), keyPath);
                 }
-                
+
                 if (File.Exists(keyPath))
                 {
                     _logger.LogInformation("Using service account key from file: {KeyPath}", keyPath);
@@ -201,20 +164,23 @@ public class CloudStorageService : ICloudStorageService
                 _logger.LogInformation("Using Application Default Credentials for signed URL");
                 urlSigner = UrlSigner.FromCredential(Google.Apis.Auth.OAuth2.GoogleCredential.GetApplicationDefault());
             }
-            
+
             var signedUrl = urlSigner.Sign(
                 _bucketName,
                 fileName,
                 TimeSpan.FromMinutes(expirationMinutes),
                 HttpMethod.Get);
-            
+
             _logger.LogInformation("Successfully generated signed URL: {Url}", signedUrl.Substring(0, Math.Min(100, signedUrl.Length)));
             return signedUrl;
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Error generating signed URL for {Url}", imageUrl);
+            _logger.LogError(ex, "Error generating signed URL for {Url}", pathOrUrl);
             throw;
         }
     }
+
+    private string ObjectPath(string pathOrUrl) =>
+        FileStorageDefaults.NormalizeToObjectPath(pathOrUrl, _bucketName);
 }

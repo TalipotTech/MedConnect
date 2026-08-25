@@ -1,5 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
-using MedConnect.API.Services;
+using MedConnect.API.Services.Storage;
 
 namespace MedConnect.API.Controllers;
 
@@ -7,113 +7,50 @@ namespace MedConnect.API.Controllers;
 [Route("api/[controller]")]
 public class ImagesController : ControllerBase
 {
-    private readonly ICloudStorageService _cloudStorageService;
+    private readonly IFileStorage _storage;
     private readonly ILogger<ImagesController> _logger;
 
     public ImagesController(
-        ICloudStorageService cloudStorageService,
+        IFileStorage storage,
         ILogger<ImagesController> logger)
     {
-        _cloudStorageService = cloudStorageService;
+        _storage = storage;
         _logger = logger;
     }
 
-    [HttpGet("consultation/{imageId}")]
-    public async Task<IActionResult> GetConsultationImage(string imageId)
+    /// <summary>
+    /// Generic storage proxy — streams any stored object by its path
+    /// (e.g. /api/images/file/prescriptions/abc.jpg). This is the URL shape
+    /// IFileStorage.GetPublicOrProxyUrl returns; no public bucket is assumed.
+    /// </summary>
+    [HttpGet("file/{**path}")]
+    public async Task<IActionResult> GetFile(string path)
     {
         try
         {
-            var imageUrl = $"https://storage.googleapis.com/medconnect-images-dev/consultations/{imageId}";
-            var imageBytes = await _cloudStorageService.DownloadImageAsync(imageUrl);
-
-            if (imageBytes == null)
+            var stream = await _storage.OpenReadAsync(path);
+            if (stream == null)
             {
                 return NotFound();
             }
 
-            // Determine content type from extension
-            var extension = Path.GetExtension(imageId).ToLower();
-            var contentType = extension switch
-            {
-                ".jpg" or ".jpeg" => "image/jpeg",
-                ".png" => "image/png",
-                ".gif" => "image/gif",
-                ".webp" => "image/webp",
-                _ => "application/octet-stream"
-            };
-
-            return File(imageBytes, contentType);
+            return File(stream, FileStorageDefaults.ContentTypeFor(path));
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Error retrieving image: {ImageId}", imageId);
-            return StatusCode(500, "Error retrieving image");
+            _logger.LogError(ex, "Error streaming stored file: {Path}", path);
+            return StatusCode(500, "Error retrieving file");
         }
     }
+
+    // Legacy per-folder routes (pre-Phase-3 clients) — same proxy, fixed folder.
+
+    [HttpGet("consultation/{imageId}")]
+    public Task<IActionResult> GetConsultationImage(string imageId) => GetFile($"consultations/{imageId}");
 
     [HttpGet("prescription/{imageId}")]
-    public async Task<IActionResult> GetPrescriptionImage(string imageId)
-    {
-        try
-        {
-            var imageUrl = $"https://storage.googleapis.com/medconnect-images-dev/prescriptions/{imageId}";
-            var imageBytes = await _cloudStorageService.DownloadImageAsync(imageUrl);
-
-            if (imageBytes == null)
-            {
-                return NotFound();
-            }
-
-            // Determine content type from extension
-            var extension = Path.GetExtension(imageId).ToLower();
-            var contentType = extension switch
-            {
-                ".jpg" or ".jpeg" => "image/jpeg",
-                ".png" => "image/png",
-                ".gif" => "image/gif",
-                ".webp" => "image/webp",
-                _ => "application/octet-stream"
-            };
-
-            return File(imageBytes, contentType);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Error retrieving prescription image: {ImageId}", imageId);
-            return StatusCode(500, "Error retrieving prescription image");
-        }
-    }
+    public Task<IActionResult> GetPrescriptionImage(string imageId) => GetFile($"prescriptions/{imageId}");
 
     [HttpGet("refinement/{imageId}")]
-    public async Task<IActionResult> GetRefinementImage(string imageId)
-    {
-        try
-        {
-            var imageUrl = $"https://storage.googleapis.com/medconnect-images-dev/refinements/{imageId}";
-            var imageBytes = await _cloudStorageService.DownloadImageAsync(imageUrl);
-
-            if (imageBytes == null)
-            {
-                return NotFound();
-            }
-
-            // Determine content type from extension
-            var extension = Path.GetExtension(imageId).ToLower();
-            var contentType = extension switch
-            {
-                ".jpg" or ".jpeg" => "image/jpeg",
-                ".png" => "image/png",
-                ".gif" => "image/gif",
-                ".webp" => "image/webp",
-                _ => "application/octet-stream"
-            };
-
-            return File(imageBytes, contentType);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Error retrieving refinement image: {ImageId}", imageId);
-            return StatusCode(500, "Error retrieving refinement image");
-        }
-    }
+    public Task<IActionResult> GetRefinementImage(string imageId) => GetFile($"refinements/{imageId}");
 }

@@ -3,6 +3,7 @@ using MedConnect.API.Data;
 using MedConnect.API.Models;
 using MongoDB.Driver;
 using MongoDB.Bson;
+using MedConnect.API.Services.Storage;
 
 namespace MedConnect.API.Services;
 
@@ -10,13 +11,13 @@ public class LabResultService : ILabResultService
 {
     private readonly MedConnectDbContext _context;
     private readonly IMongoDatabase _mongoDatabase;
-    private readonly ICloudStorageService _storageService;
+    private readonly IFileStorage _storageService;
     private readonly ILogger<LabResultService> _logger;
     
     public LabResultService(
         MedConnectDbContext context,
         IMongoDatabase mongoDatabase,
-        ICloudStorageService storageService,
+        IFileStorage storageService,
         ILogger<LabResultService> logger)
     {
         _context = context;
@@ -30,7 +31,7 @@ public class LabResultService : ILabResultService
         _logger.LogInformation("Creating lab result for Patient {PatientId}", request.PatientId);
         
         // 1. Upload image to cloud storage
-        var imageUrl = await _storageService.UploadImageAsync(
+        var imageUrl = await _storageService.UploadAsync(
             request.ImageBytes, 
             request.ContentType, 
             "lab_results");
@@ -107,7 +108,7 @@ public class LabResultService : ILabResultService
         {
             try
             {
-                imageUrl = _storageService.GetSignedUrl(imageUrl, 60);
+                imageUrl = _storageService.GetPublicOrProxyUrl(imageUrl, 60);
             }
             catch (Exception ex)
             {

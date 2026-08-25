@@ -1,6 +1,7 @@
 using MedConnect.API.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using MedConnect.API.Services.Storage;
 
 namespace MedConnect.API.Controllers;
 
@@ -9,7 +10,7 @@ namespace MedConnect.API.Controllers;
 public class OcrController : ControllerBase
 {
     private readonly IGeminiOcrService _geminiOcrService;
-    private readonly ICloudStorageService _cloudStorageService;
+    private readonly IFileStorage _cloudStorageService;
     private readonly IOcrCacheService _cacheService;
     private readonly IExportService _exportService;
     private readonly IModelSelectionService _modelSelectionService;
@@ -17,7 +18,7 @@ public class OcrController : ControllerBase
     
     public OcrController(
         IGeminiOcrService geminiOcrService,
-        ICloudStorageService cloudStorageService,
+        IFileStorage cloudStorageService,
         IOcrCacheService cacheService,
         IExportService exportService,
         IModelSelectionService modelSelectionService,
@@ -107,7 +108,7 @@ public class OcrController : ControllerBase
             string? imageUrl = null;
             try
             {
-                imageUrl = await _cloudStorageService.UploadImageAsync(
+                imageUrl = await _cloudStorageService.UploadAsync(
                     imageBytes, 
                     contentType, 
                     "consultations");
@@ -218,7 +219,7 @@ public class OcrController : ControllerBase
             string? imageUrl = null;
             try
             {
-                imageUrl = await _cloudStorageService.UploadImageAsync(
+                imageUrl = await _cloudStorageService.UploadAsync(
                     imageBytes, 
                     contentType, 
                     "lab-results");
@@ -327,7 +328,7 @@ public class OcrController : ControllerBase
             string? imageUrl = null;
             try
             {
-                imageUrl = await _cloudStorageService.UploadImageAsync(
+                imageUrl = await _cloudStorageService.UploadAsync(
                     imageBytes, 
                     contentType, 
                     "prescriptions");

@@ -6,6 +6,7 @@ using MongoDB.Driver;
 using Microsoft.EntityFrameworkCore;
 using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.Processing;
+using MedConnect.API.Services.Storage;
 
 namespace MedConnect.API.Services.Doctor;
 
@@ -26,7 +27,7 @@ public class DoctorPrescriptionService : IDoctorPrescriptionService
 {
     private readonly IGeminiOcrService _ocrService;
     private readonly IGeminiApiClient _geminiClient;
-    private readonly ICloudStorageService _storageService;
+    private readonly IFileStorage _storageService;
     private readonly IMedicineInfoService _medicineService;
     private readonly IMongoDatabase _mongoDatabase;
     private readonly MedConnectDbContext _context;
@@ -36,7 +37,7 @@ public class DoctorPrescriptionService : IDoctorPrescriptionService
     public DoctorPrescriptionService(
         IGeminiOcrService ocrService,
         IGeminiApiClient geminiClient,
-        ICloudStorageService storageService,
+        IFileStorage storageService,
         IMedicineInfoService medicineService,
         IMongoDatabase mongoDatabase,
         MedConnectDbContext context,
@@ -82,7 +83,7 @@ public class DoctorPrescriptionService : IDoctorPrescriptionService
             }
 
             // Upload image to Cloud Storage (using 'prescriptions' folder for consistency)
-            var imageUrl = await _storageService.UploadImageAsync(imageBytes, contentType, "prescriptions");
+            var imageUrl = await _storageService.UploadAsync(imageBytes, contentType, "prescriptions");
             _logger.LogInformation("Uploaded doctor prescription image to: {ImageUrl}", imageUrl);
 
             // Extract data using Gemini Flash 2.5 (same as pharmacy workflow)
@@ -212,7 +213,7 @@ public class DoctorPrescriptionService : IDoctorPrescriptionService
 
             // Download original image
             _logger.LogInformation("Downloading prescription image from: {ImageUrl}", prescription.ImageUrl);
-            var fullImageBytes = await _storageService.DownloadImageAsync(prescription.ImageUrl!);
+            var fullImageBytes = await _storageService.DownloadAsync(prescription.ImageUrl!);
 
             if (fullImageBytes == null || fullImageBytes.Length == 0)
             {
@@ -246,7 +247,7 @@ public class DoctorPrescriptionService : IDoctorPrescriptionService
                 imageToProcess = ms.ToArray();
 
                 // Upload cropped image
-                croppedImageUrl = await _storageService.UploadImageAsync(
+                croppedImageUrl = await _storageService.UploadAsync(
                     imageToProcess, 
                     "image/jpeg", 
                     "prescriptions");
@@ -303,7 +304,7 @@ public class DoctorPrescriptionService : IDoctorPrescriptionService
 
                 try
                 {
-                    var signedUrl = _storageService.GetSignedUrl(croppedImageUrl, expirationMinutes: 7 * 24 * 60);
+                    var signedUrl = _storageService.GetPublicOrProxyUrl(croppedImageUrl, expirationMinutes: 7 * 24 * 60);
                     historyEntry["croppedImageUrl"] = signedUrl;
                 }
                 catch (Exception ex)

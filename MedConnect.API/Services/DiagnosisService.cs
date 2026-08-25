@@ -4,6 +4,7 @@ using MedConnect.API.Models.MongoDB;
 using Microsoft.EntityFrameworkCore;
 using MongoDB.Driver;
 using System.Text.Json;
+using MedConnect.API.Services.Storage;
 
 namespace MedConnect.API.Services;
 
@@ -37,7 +38,7 @@ public class DiagnosisService : IDiagnosisService
     private readonly IGeminiOcrService _geminiOcr;
     private readonly IGeminiApiClient _geminiClient;
     private readonly IAiDiagnosisService _aiDiagnosis;
-    private readonly ICloudStorageService _storage;
+    private readonly IFileStorage _storage;
     private readonly ILogger<DiagnosisService> _logger;
 
     public DiagnosisService(
@@ -46,7 +47,7 @@ public class DiagnosisService : IDiagnosisService
         IGeminiOcrService geminiOcr,
         IGeminiApiClient geminiClient,
         IAiDiagnosisService aiDiagnosis,
-        ICloudStorageService storage,
+        IFileStorage storage,
         ILogger<DiagnosisService> logger)
     {
         _context = context;
@@ -166,7 +167,7 @@ public class DiagnosisService : IDiagnosisService
             _logger.LogInformation("Processing image {ImageNum}/{Total}", i + 1, imageBytesList.Count);
 
             // Upload to cloud storage
-            var imageUrl = await _storage.UploadImageAsync(
+            var imageUrl = await _storage.UploadAsync(
                 imageBytes, 
                 contentType, 
                 $"diagnosis/{diagnosisSessionId}/v{session.CurrentVersion + 1}");
