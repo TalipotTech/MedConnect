@@ -17,6 +17,7 @@ Companion docs: `CLAUDE.md` (rules), `docs/MIGRATION_PLAN.md` (phase checklist),
 | HEAD at inventory time | `36927fa` — *Add doctor prescription workflow and role-based dashboards* — 2026-01-13 10:05 +0530 |
 | Baseline after Prompt 0.5 | `main` = `49fd656` — 14 commits `3f8cfcc`…`49fd656` (see DECISIONS #13); working tree **clean** |
 | Working tree (historical, at inventory) | was dirty — 5 tracked API files modified, ~30 deleted under `static/web/`, ~19 untracked at `static/`, plus untracked docs/config — all now committed (below is kept for the record) |
+| Phase 4.1 note (2026-08-25) | GCP deploy artifacts no longer at root/`MedConnect.API/` — all under `deploy/gcp/` (`deploy/gcp/README.md` = how to go back; `notes.md` = removed App Engine CORS middleware + Cloud SQL rewrite). `Database:UseCloudSqlSocket` gates the old Production rewrite (default false). Local storage URLs are now relative `/api/images/file/...` |
 | Toolchain found on this machine | .NET SDK 8.0.424 (also 9/10) + ASP.NET runtime 8.0.30 ✅ · Flutter 3.38.5 / Dart 3.10.4 ✅ · Docker 29.2.1 ✅ · gcloud 539 ✅ · `cloud-sql-proxy.exe` present at repo root (useless now — see §3) |
 
 ### `git diff --stat` (tracked files, all under MedConnect.API — the Jan 18–21 2026 work)

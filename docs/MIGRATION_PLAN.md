@@ -1,7 +1,7 @@
 # MIGRATION_PLAN.md — MedConnect restart
 
 > Status legend: ⬜ pending · 🔄 in progress · ✅ done · ⏭️ deferred
-> The agent updates this file as steps complete. **Active phase: 4 (Railway deployment) — next to start.** Phases 0/1/3 closed; Phase 2 code done (2.5 live OCR test deferred on Gemini billing). Session handoff: `docs/HANDOFF.md` (pre-Phase-3 snapshot)
+> The agent updates this file as steps complete. **Active phase: 4 — 4.1/4.4 done 2026-08-25; next 4.2 (Dockerfile) + 4.3 (railway README).** Phases 0/1/3 closed; Phase 2 code done (2.5 live OCR test deferred on Gemini billing). Session handoff: `docs/HANDOFF.md` (pre-Phase-3 snapshot)
 
 ## Phase 0 — Run locally again (SQL Server, zero code change)
 
@@ -50,10 +50,10 @@ Goal: see the app work after the 7-month gap. Cloud SQL is gone (billing), so th
 
 ## Phase 4 — Deployment
 
-- ⬜ 4.1 Restructure: move GCP artifacts → `deploy/gcp/` (app.yaml, dispatch.yaml, .gcloudignore, nginx.conf, iam-policy.yaml, PS1 scripts + `deploy/gcp/README.md` explaining how to go back); Android script → `deploy/android/`
+- ✅ 4.1 (2026-08-25) Restructure: 10 GCP artifacts → `deploy/gcp/` (git mv, history kept) + `deploy/gcp/README.md` (per-file purpose + config-only road back); Android script → `deploy/android/`. **app.yaml sanitized** — it carried the burned SQL password / Mongo URI / JWT key; loud placeholders + required-env-var comment now (DECISIONS #19)
 - ⬜ 4.2 Review/author `Dockerfile` for Railway (multi-stage, .NET 8, listens on `PORT` env var Railway injects)
 - ⬜ 4.3 `deploy/railway/README.md`: service layout (api + postgres + volume), full env-var table (every `Section__Key`), first-deploy steps, `railway.toml` if useful
-- ⬜ 4.4 Simplify CORS for Railway (standard `UseCors` reading `CORS:AllowedOrigins`; archive the App Engine workaround middleware into `deploy/gcp/notes.md`). **Also explicitly remove or flag-gate the `IsProduction()` Cloud-SQL-Proxy connection-string rewrite in `Program.cs:34-43`** — Railway runs as `Production` and would trigger it (`Server=localhost,1433;…`). Preserve the removed logic in `deploy/gcp/notes.md`
+- ✅ 4.4 (2026-08-25) Standard `UseCors` from `CORS:AllowedOrigins` (7 localhost dev origins committed; deployed origins via `CORS__AllowedOrigins__N` env vars); hand-rolled App Engine middleware + catch-all OPTIONS route archived verbatim in `deploy/gcp/notes.md`. Cloud-SQL rewrite now requires `Database:Provider=SqlServer` AND `Database:UseCloudSqlSocket=true` (default false; set in deploy/gcp/app.yaml). Bonus (DECISIONS #18 watch item): Local storage emits **relative** `/api/images/file/...` URLs; Flutter `ApiConstants.resolveMediaUrl` + 3 screen fixes (incl. removing a hardcoded App Engine host in consultation_detail). Verified as ASPNETCORE_ENVIRONMENT=Production locally: Postgres boot w/o rewrite, login, preflight+ACAO for localhost:3000, unknown origin gets no ACAO, proxy serves Phase-3 file, fresh upload returns relative path
 - ⬜ 4.5 Deploy: Railway Postgres + volume + API; run EF migrations against Railway DB; seed
 - ⬜ 4.6 Flutter web → Vercel/Netlify (fixes the old PWA cache problem: hashed assets, sane cache headers); `api_constants.dart` reads base URL cleanly per build
 - ⬜ 4.7 End-to-end smoke test on the deployed URL, all 5 roles
