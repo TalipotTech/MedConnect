@@ -1,6 +1,8 @@
 bin/
 obj/
 logs/
+data/
+publish/
 *.log
 .vs/
 .vscode/
@@ -13,3 +15,4 @@ README.md
 *.md
 Dockerfile
 .dockerignore
+Migrations_SqlServer_Archive/

@@ -1,0 +1,18 @@
+# Repo-root ignore in case a build ever runs with the repo root as context
+# (the intended context is MedConnect.API/ — see MedConnect.API/Dockerfile).
+.git/
+medconnect_app/
+docs/
+testfiles/
+deploy/
+prompts/
+claudemedanalysissample/
+database/
+MedConnect.API/bin/
+MedConnect.API/obj/
+MedConnect.API/logs/
+MedConnect.API/data/
+*.md
+*.log
+cloud-sql-proxy.exe
+repopack-output.txt
