@@ -49,8 +49,13 @@ builder.Services.AddDbContext<MedConnectDbContext>(options =>
     {
         var connectionString = builder.Configuration.GetConnectionString("SqlServer");
 
-        // For GCP Cloud SQL, use TCP connection through Cloud SQL Proxy in production
-        if (builder.Environment.IsProduction())
+        // GCP Cloud SQL only: rebuild the connection string for the in-container
+        // Cloud SQL Proxy. Gated behind Database:UseCloudSqlSocket (default false) —
+        // Railway also runs as Production and must never trigger this rewrite.
+        // Original ungated logic archived in deploy/gcp/notes.md; deploy/gcp/app.yaml
+        // sets the flag for the road back.
+        if (builder.Environment.IsProduction() &&
+            builder.Configuration.GetValue<bool>("Database:UseCloudSqlSocket", false))
         {
             var instanceConnectionName = builder.Configuration["Database:InstanceConnectionName"];
             var databaseName = builder.Configuration["Database:DatabaseName"];
