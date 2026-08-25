@@ -1,7 +1,7 @@
 # MIGRATION_PLAN.md — MedConnect restart
 
 > Status legend: ⬜ pending · 🔄 in progress · ✅ done · ⏭️ deferred
-> The agent updates this file as steps complete. **Active phase: 3 (storage abstraction) — next to start.** Phases 0/1 closed; Phase 2 code done (2.5 live test deferred with billing, like 0.5). Session handoff: `docs/HANDOFF.md`
+> The agent updates this file as steps complete. **Active phase: 4 (Railway deployment) — next to start.** Phases 0/1/3 closed; Phase 2 code done (2.5 live OCR test deferred on Gemini billing). Session handoff: `docs/HANDOFF.md` (pre-Phase-3 snapshot)
 
 ## Phase 0 — Run locally again (SQL Server, zero code change)
 
@@ -43,10 +43,10 @@ Goal: see the app work after the 7-month gap. Cloud SQL is gone (billing), so th
 
 ## Phase 3 — Storage abstraction
 
-- ⬜ 3.1 `IFileStorage` interface (Upload, GetUrl/Proxy stream, Delete, Exists)
-- ⬜ 3.2 Implementations: `LocalDiskStorage` (Railway volume path via `Storage:LocalPath`), existing GCS code refactored into `GcsStorage` (kept), stub `R2Storage` (S3-compatible, implement when needed)
-- ⬜ 3.3 `Storage:Provider` flag; `ImagesController` proxies through the interface (no public bucket assumption)
-- ⬜ 3.4 Smoke test upload → OCR → view image round-trip on `Local`
+- ✅ 3.1 (2026-08-25) `IFileStorage` interface (UploadAsync, OpenReadAsync/DownloadAsync, DeleteAsync, ExistsAsync, GetPublicOrProxyUrl) — accepts object paths, proxy URLs, or historical storage.googleapis.com URLs, so pre-migration records keep resolving
+- ✅ 3.2 (2026-08-25) Implementations: `LocalDiskStorage` (default `./data/uploads`, path-escape guard, git-ignored; Railway volume via `Storage:LocalPath`), `GcsStorage` (CloudStorageService logic preserved verbatim incl. ACL fallback + signed URLs), `R2Storage` stub (NotImplementedException + TODO)
+- ✅ 3.3 (2026-08-25) `Storage:Provider` = Local (default) | GCS | R2; `ImagesController` gains generic `/api/images/file/{**path}` proxy (legacy per-folder routes kept, now proxy-backed); all 9 consumers moved off `ICloudStorageService` (removed) onto `IFileStorage`; GCS SDK client only resolved when GCS selected
+- ✅ 3.4 (2026-08-25) Smoke test on `Local`: Doctor login → `POST /api/ocr/prescription` with `testfiles/prescription.jpg` → file stored `data/uploads/prescriptions/{guid}.jpg` → proxy GET 200 image/jpeg, **sha256-identical bytes**; path-traversal rejected (404/405); legacy route 200. ⏭️ the OCR leg still 429s (Gemini billing, same as 2.5) — endpoint degrades cleanly
 
 ## Phase 4 — Deployment
 
