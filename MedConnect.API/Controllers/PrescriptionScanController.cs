@@ -45,7 +45,7 @@ public class PrescriptionScanController : ControllerBase
         [FromForm] string? doctorName,
         [FromForm] string? clinicName,
         [FromForm] string? medicineForWhom,
-        [FromForm] IFormFile image)
+        IFormFile image)
     {
         try
         {
@@ -120,7 +120,7 @@ public class PrescriptionScanController : ControllerBase
     public async Task<IActionResult> PatientScan(
         [FromForm] long? doctorId,
         [FromForm] long? consultationId,
-        [FromForm] IFormFile image)
+        IFormFile image)
     {
         try
         {

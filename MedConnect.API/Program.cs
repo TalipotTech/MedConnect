@@ -230,7 +230,19 @@ builder.Services.AddSwaggerGen(options =>
         Version = "v1",
         Description = "Medical record management system with AI-powered OCR"
     });
-    
+
+    // Same-named DTOs exist in different namespaces (e.g. PatientInfoDto in DTOs + Services);
+    // default short schema ids collide and swagger.json 500s. Full names are unique.
+    static string SchemaId(System.Type t)
+    {
+        var name = $"{t.Namespace}.{t.Name}";
+        if (t.DeclaringType != null) name = $"{SchemaId(t.DeclaringType)}.{t.Name}";
+        if (!t.IsGenericType) return name;
+        var baseName = name[..name.IndexOf('`')];
+        return $"{baseName}Of{string.Join("And", t.GetGenericArguments().Select(SchemaId))}";
+    }
+    options.CustomSchemaIds(SchemaId);
+
     // Add JWT authentication to Swagger
     options.AddSecurityDefinition("Bearer", new()
     {
@@ -330,7 +342,9 @@ var app = builder.Build();
 // MIDDLEWARE PIPELINE
 // ============================================================================
 
-if (app.Environment.IsDevelopment())
+// Swagger: always in Development; elsewhere only when Swagger:Enabled=true
+// (Railway pilot sets Swagger__Enabled=true; turn off before public launch).
+if (app.Environment.IsDevelopment() || app.Configuration.GetValue<bool>("Swagger:Enabled", false))
 {
     app.UseSwagger();
     app.UseSwaggerUI(options =>

@@ -42,7 +42,7 @@ public class DoctorPrescriptionsController : ControllerBase
     public async Task<IActionResult> ScanPrescription(
         [FromForm] long patientId,
         [FromForm] long? consultationId,
-        [FromForm] IFormFile image)
+        IFormFile image)
     {
         try
         {

@@ -42,7 +42,7 @@ public class OcrController : ControllerBase
     [ProducesResponseType(400)]
     [ProducesResponseType(401)]
     [ProducesResponseType(500)]
-    public async Task<IActionResult> ExtractConsultationData([FromForm] IFormFile image)
+    public async Task<IActionResult> ExtractConsultationData(IFormFile image)
     {
         try
         {
@@ -159,7 +159,7 @@ public class OcrController : ControllerBase
     [ProducesResponseType(400)]
     [ProducesResponseType(401)]
     [ProducesResponseType(500)]
-    public async Task<IActionResult> ExtractLabResultData([FromForm] IFormFile image)
+    public async Task<IActionResult> ExtractLabResultData(IFormFile image)
     {
         try
         {
@@ -268,7 +268,7 @@ public class OcrController : ControllerBase
     [ProducesResponseType(400)]
     [ProducesResponseType(401)]
     [ProducesResponseType(500)]
-    public async Task<IActionResult> ExtractPrescriptionData([FromForm] IFormFile image)
+    public async Task<IActionResult> ExtractPrescriptionData(IFormFile image)
     {
         try
         {

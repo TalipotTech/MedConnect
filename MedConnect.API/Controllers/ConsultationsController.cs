@@ -43,7 +43,7 @@ public class ConsultationsController : ControllerBase
     [ProducesResponseType(404)]
     public async Task<IActionResult> CreateConsultationWithImage(
         [FromForm] long patientId,
-        [FromForm] IFormFile image)
+        IFormFile image)
     {
         try
         {
