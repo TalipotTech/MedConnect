@@ -133,3 +133,9 @@
 - Serilog on Railway: file sink redirected to the volume via `Serilog__WriteTo__1__Args__path=/data/logs/...` (or disabled — README shows both); one volume at `/data` carries uploads + logs.
 - Local rehearsal caught a test-harness trap, not an app bug: Git Bash MSYS path conversion rewrote `-e Storage__LocalPath=/data/uploads` into `D:/Program Files/Git/data/uploads` — pass Docker env vars from PowerShell (or MSYS_NO_PATHCONV=1) when values look like absolute POSIX paths.
 - 4.5 remaining: the dashboard actions themselves (create services, paste variables, attach volumes) — human step, choreographed in deploy/railway/README.md steps 1–6.
+
+**21. 2026-11-27 — Mediscribe React app becomes the suhamai.com front end on this API; Flutter narrows to a pharmacy scanner on probation; port starts after Phase 4.**
+- Why: one back end (this .NET API) for web, the Flutter scanner and future clients; the Mediscribe React app already covers the patient/doctor web experience the Flutter app was never finished for (see #15 / FEATURE_AUDIT).
+- Consequences: no new patient/doctor screens in Flutter (CLAUDE.md §8); API-side scope and rules in `docs/MEDISCRIBE_PORT.md`; existing Flutter-used endpoints must not break while `/api/v1/assist`, `/directory`, `/lens` are added; production DB scripts go under `DBScripts/<year>/<MMM-YY>/`.
+- Sequencing: no Mediscribe work until Phase 4 (Railway) is green. A medical-store pilot (~mid-Dec 2026) needs the Railway API + Flutter on an Android phone first.
+- Revisit when: the Flutter scanner's probation is reviewed after the pharmacy pilot.

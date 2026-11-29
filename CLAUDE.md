@@ -98,3 +98,14 @@ Seeded test users (Quick Login panel exists in the app):
 - Don't re-introduce Cloud SQL proxy, App Engine assumptions (Origin-header stripping workarounds in `Program.cs` CORS middleware can be simplified for Railway, but keep the old middleware in `deploy/gcp/notes.md` for reference)
 - Don't touch HIMS (separate product, SQL Server, sold to clinics) — integration with it is REST-only
 - Don't start Phase 5 features (medicine search portal, Mediscribe chat port, pharma ads) until Phases 0–4 are green
+
+## 8. Product direction update (2026-11-27) — Mediscribe consolidation
+
+- The web front end of suhamai.com will be the **Mediscribe React app** (separate repo), ported onto
+  this API. This API is the single back end for web, the Flutter pharmacy scanner, and future clients.
+- The Flutter app is narrowing to a pharmacy camera scanner (on probation). Don't add new
+  patient/doctor screens to Flutter.
+- API-side scope and rules for that port: `docs/MEDISCRIBE_PORT.md`. Do not start it before
+  Phase 4 (Railway) is complete.
+- Never break existing endpoints the Flutter app uses while adding `/api/v1/assist`, `/directory`, `/lens`.
+- Production DB scripts go under `DBScripts/<year>/<MMM-YY>/` (or `DBScripts/<year>/<feature>/<MMM-YY>/`).
