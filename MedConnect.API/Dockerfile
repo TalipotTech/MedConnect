@@ -25,8 +25,10 @@ COPY --from=build /app/publish .
 
 # Non-root: the aspnet:8.0 image ships user `app` (UID 1654, $APP_UID). /data is the
 # Railway volume mount point (Storage__LocalPath=/data/uploads, Serilog file sink
-# /data/logs). If volume writes fail with permission errors on Railway, set the
-# service variable RAILWAY_RUN_UID=0 (see deploy/railway/README.md).
+# /data/logs). Railway mounts volumes root-owned, so the Railway service sets
+# RAILWAY_RUN_UID=0: the entrypoint then fixes /data ownership as root and drops to
+# `app` via setpriv before starting dotnet — the API process itself never runs as root.
+# Plain `docker run` starts as `app` (USER below) and skips straight to dotnet.
 RUN mkdir -p /data/uploads /data/logs && \
     chown -R app:app /app /data
 USER app
@@ -37,4 +39,4 @@ ENV ASPNETCORE_ENVIRONMENT=Production
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
     CMD curl -fsS "http://localhost:${PORT:-8080}/health" || exit 1
 
-ENTRYPOINT ["/bin/sh", "-c", "exec dotnet MedConnect.API.dll --urls http://0.0.0.0:${PORT:-8080}"]
+ENTRYPOINT ["/bin/sh", "-c", "if [ \"$(id -u)\" = 0 ]; then mkdir -p /data/uploads /data/logs && chown app:app /data /data/uploads /data/logs && exec setpriv --reuid=app --regid=app --init-groups dotnet MedConnect.API.dll --urls http://0.0.0.0:${PORT:-8080}; fi; exec dotnet MedConnect.API.dll --urls http://0.0.0.0:${PORT:-8080}"]

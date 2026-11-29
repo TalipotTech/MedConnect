@@ -16,3 +16,12 @@ README.md
 Dockerfile
 .dockerignore
 Migrations_SqlServer_Archive/
+
+# Credentials must never enter an image (GCP SA key lives here locally, git-ignored)
+medconnect-sa-key.json
+*sa-key*.json
+*service-account*.json
+*.pem
+*.pfx
+.env
+.env.*

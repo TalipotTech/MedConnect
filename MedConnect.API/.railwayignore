@@ -1,0 +1,14 @@
+# `railway up` upload filter (on top of .gitignore). Keep credentials and build junk off Railway.
+medconnect-sa-key.json
+*sa-key*.json
+*service-account*.json
+*.pem
+*.pfx
+.env
+.env.*
+bin/
+obj/
+publish/
+data/
+logs/
+*.user
