@@ -299,3 +299,28 @@ Everything below surfaced while getting the app to run again; details in `docs/D
 **Housekeeping done during Phase 0**: ~28 MB debug JS untracked (`f1612ea`); four copies of the legacy sample tree reduced to 42 unique reference files (`4cb3358`, `d84c29c`); baseline committed in 14 chunks and `restart/railway-postgres` branched (`593aa48`).
 
 **Still open at Phase 0 close**: Claude credits + Mongo URI (§1e); root-doc consolidation (FEATURE_AUDIT §4) and secrets scrub in tracked docs (FEATURE_AUDIT §2) deferred to their own tasks; `PhasesImp/TODO.md` is a byte-identical dup of `docs/legacy-specs/TODO.md`.
+
+## 6. Railway — deploy & operate (Phase 4, 2026-11-29)
+
+Full first-deploy procedure, env-var table, PostGIS rationale, Atlas notes: `deploy/railway/README.md`.
+Project `medconnect` (environment `production`), services `postgres` + `api`, domain `https://api-production-042a5e68.up.railway.app`.
+CLI >= 5.77, run from `MedConnect.API/` (the project link is stored per folder; `railway link` re-links elsewhere).
+
+```powershell
+railway whoami                                   # must be the account that owns the project
+railway up --service api --ci                    # deploy the current WORKING TREE (not git HEAD) — streams build log
+railway service list                             # deployment status of both services
+railway logs --service api --lines 100           # historical; without --lines it streams forever
+railway variables --service api --kv             # WARNING: prints secret values
+railway variables --service api --skip-deploys --set "K=V"            # then redeploy/restart
+"<secret>" | railway variables --service api --set-from-stdin KEY      # secrets without shell history
+railway service restart --service api --yes      # --yes is required non-interactively
+railway volume list --json                       # the plain-text listing can show stale attach info
+```
+
+Smoke test from the repo root: `./deploy/railway/Smoke-Test.ps1 -BaseUrl https://api-production-042a5e68.up.railway.app`
+
+- `railway up` uploads the folder filtered by `.gitignore` + `.railwayignore` — **uncommitted local edits ship**; commit first so the deployed build is reproducible from git.
+- Rollback: dashboard → api → Deployments → older deployment → Redeploy.
+- Migrations run at boot while `MIGRATE_ON_STARTUP=true`; flip `SEED_TEST_USERS=false` (and consider `Swagger__Enabled=false`) once real pharmacy accounts exist.
+- Upload/proxy check while OCR is billing-blocked: the upload 500s *after* storing; take the path from the log line `Stored N bytes at prescriptions/<guid>.jpg` → `Smoke-Test.ps1 -ObjectPath prescriptions/<guid>.jpg`.

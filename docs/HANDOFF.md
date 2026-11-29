@@ -1,63 +1,90 @@
 # HANDOFF.md — session report for the next agent
 
-> Written 2026-08-25 at the end of the restart sessions (Aug 17–25). Read this FIRST, then
-> `CLAUDE.md` (rules) → `docs/MIGRATION_PLAN.md` (checklist) → `docs/DECISIONS.md` (#10–#17, why).
-> Branch: `restart/railway-postgres` (all work; `main` is the pre-restart baseline `49fd656`). Tree clean.
+> Written 2026-11-29, end of the Railway deploy session. Read this FIRST, then `CLAUDE.md`
+> (rules, incl. §8 Mediscribe direction) → `docs/MIGRATION_PLAN.md` (checklist) →
+> `docs/DECISIONS.md` (#16–#22, why). Branch: `restart/railway-postgres` — **pushed** to origin
+> (repo is PUBLIC); `main` = pre-restart baseline `49fd656`, also pushed.
 
 ## 1. Where the project stands
 
 | Phase | Status |
 |---|---|
-| 0 — run locally again | ✅ closed. App runs, all 5 roles log in, Flutter web verified |
-| 1 — PostgreSQL migration | ✅ closed. **Postgres is the committed default provider**; SQL Server preserved behind `Database:Provider` |
-| 2 — Vertex → Gemini API key | ✅ **code done**, `Gemini:Mode=ApiKey` default, Gemini 3 series models. Only 2.5 (live OCR smoke test) open — blocked on billing, see §3 |
-| 3 — storage abstraction (`IFileStorage`) | ⬜ **next up** — nothing started |
-| 4 — Railway deploy | ⬜ untouched |
-| 5 — features | ⛔ do not start (CLAUDE.md §2); backlog lives in `docs/FEATURE_AUDIT.md` B1–B14 |
+| 0 — run locally again | ✅ closed |
+| 1 — PostgreSQL migration | ✅ closed; Postgres is the default provider, SQL Server behind `Database:Provider` |
+| 2 — Vertex → Gemini API key | ✅ code done (`Gemini:Mode=ApiKey`, 3-series models); 2.5 live OCR test blocked on Gemini billing |
+| 3 — storage abstraction | ✅ closed; `Storage:Provider=Local` default, relative `/api/images/file/...` URLs |
+| 4 — deployment | 🔄 **API live on Railway** (4.1–4.5, 4.8 ✅); open: 4.5b Mongo Atlas, 4.5c healthcheck setting + plan upgrade, 4.6 Flutter web/Android base URL, 4.7 Flutter leg |
+| 5 — features | ⛔ not started. **Mediscribe port** (DECISIONS #21, `docs/MEDISCRIBE_PORT.md`) starts only after Phase 4 is green |
 
-## 2. Local environment (this machine, works today)
+**Business context**: a medical-store (pharmacy) pilot is ~mid-December 2026. It needs this API
+on Railway (done) and the Flutter app reachable on an Android phone (not yet — see §4).
 
-- **Containers** (Docker Desktop; WSL disk on G:): `medconnect-postgres` (postgis/postgis:16-3.4, host **55432** — a native Windows Postgres owns 5432; never bind 5432), `medconnect-mongo` (mongo:7, 27017 — a **stopped** Windows "MongoDB" 8.0 service also exists; leave it stopped, it fights for 27017), `medconnect-sqlserver` (2022, 51433, only needed for the SqlServer fallback path).
-- **Run**: `docker compose -f docker-compose.local.yml up -d postgres` (+` mongo` if recreated) → `cd MedConnect.API && dotnet run` → :5000. EF seeder creates all 5 CLAUDE.md §5 test users idempotently. Flutter web: `.claude/launch.json` has a `flutter-web` config (port 3000, CORS already allows it).
-- **user-secrets** (Development only) currently hold: `ConnectionStrings:Postgres` (55432, password from `.env`), `ConnectionStrings:SqlServer`, `ConnectionStrings:MongoDB` = `mongodb://localhost:27017/medconnect`, `Database:Provider=Postgres` (redundant with committed default, harmless), `Claude:ApiKey` (valid, org unfunded), `Gemini:ApiKey` (valid, project unfunded), `Jwt:SecretKey`.
-- Login API quirk: the JSON field is **`phone`**, not `phoneNumber` (`LoginRequest` in `DTOs/ApiDTOs.cs`).
+## 2. Railway (live)
 
-## 3. The two money gates (only real blockers)
+- Account: the user's personal Railway account (Talipot's trial expired). **Trial: $5 one-time / 30 days;
+  services stop when it ends → upgrade to Hobby before the pilot.**
+- Project `medconnect`, env `production`. Services: `postgres` (postgis/postgis:16-3.4, volume at
+  `/var/lib/postgresql/data`, private only) and `api` (Dockerfile, volume at `/data`).
+- URL: **https://api-production-042a5e68.up.railway.app** (Railway-generated; custom domain later).
+- Deploy = `railway up --service api --ci` from `MedConnect.API/` (no GitHub link — user decision).
+  It ships the working tree: commit first. Commands: `docs/RUNBOOK.md` §6. Procedure + full
+  env-var table: `deploy/railway/README.md`.
+- api variables set: keyword-format `ConnectionStrings__Postgres` from `${{postgres.*}}` references,
+  `Database__Provider=Postgres`, `Gemini__Mode=ApiKey`, `Jwt__*` (fresh `Jwt__SecretKey`, set via
+  stdin, never printed), `Storage__Provider=Local`, `Storage__LocalPath=/data/uploads`, Serilog file
+  sink → `/data/logs` (7 files), `MIGRATE_ON_STARTUP=true`, `SEED_TEST_USERS=true`,
+  `Swagger__Enabled=true`, `RAILWAY_RUN_UID=0`.
+  **NOT set yet**: `ConnectionStrings__MongoDB` (Atlas — user), `Gemini__ApiKey`, `Claude__ApiKey`
+  (both providers unfunded anyway), `CORS__AllowedOrigins__7` (after 4.6).
+- Verified 2026-11-29 with `deploy/railway/Smoke-Test.ps1`: /health, swagger json+UI, 5 role
+  logins, upload → `/data/uploads`, proxy sha256-identical, all persisting across restarts of
+  both services. OCR leg fails (no Gemini key/billing) — expected.
 
-Both AI providers are wired correctly and fail ONLY on billing. The user said they'll "update the pricing later" — do not nag, but re-run the gates when told:
+## 3. Open items, in order
 
-1. **Claude** — key authenticates against `/v1/models`; live calls → 400 `credit balance too low`. When funded: 10-token Haiku call (`claude-haiku-4-5`), then `GET /api/medicine/info/paracetamol` (was a clean 500 before). Gate commands in RUNBOOK §1e.
-2. **Gemini** — key (53 chars) authenticates; `gemini-3.7-flash` resolves; 429 `RESOURCE_EXHAUSTED: prepayment credits depleted` (AI Studio project is on exhausted prepay — top up at ai.studio/projects, or a key from a free-tier project works too).
-   **2.5 OCR smoke test, ready to run the moment billing works** — test corpus is the git-tracked **`testfiles/`** dir (28 numbered scans + `prescription.jpg`, `prescsam2.jpeg`, `Presc-kims.jpeg`, consultations, lab reports). Expected content for the user's sample (5 meds, human-read baseline): Exib MR 1-0-1 ×7d; Tendoaid 1-0-1 ×7d (circled); Rabitab-DSR 1 OD ×7d; Deflowac 6 mg 1-0-1 ×7d; Rosuvastatin 10 mg HS ×1 month. Quick direct check without the app:
-   `curl -s https://generativelanguage.googleapis.com/v1beta/models/gemini-3.7-flash:generateContent -H "x-goog-api-key: $KEY" ...` then the app path via `POST /api/v1/prescription-scans/scan` — ⚠️ the app path also needs storage upload, which is GCS/ADC today → may fail before OCR until **Phase 3** lands. That is expected and is the argument for doing Phase 3 next; `OcrController` endpoints may test OCR without storage — check first.
+1. **4.5b Atlas** — user creates M0 + new DB user (readWrite on `medconnect`) + `0.0.0.0/0`
+   allowlist (Railway Hobby has no static egress), then sets the URI:
+   `"<uri>" | railway variables --service api --set-from-stdin ConnectionStrings__MongoDB`.
+   Verify `GET /api/AiModels/available` (with a token) returns 5 models quickly — without Mongo it hangs ~90 s+.
+2. **4.5c** dashboard → api → Settings → Healthcheck Path `/health`; upgrade to Hobby before the pilot.
+3. **4.6 (Prompt 7)** Flutter web → Vercel; **and** `medconnect_app/lib/core/constants/api_constants.dart`
+   must take the base URL per build (`--dart-define=API_BASE_URL`): today every non-web build uses
+   `http://127.0.0.1:5000/api` (an Android APK can't reach Railway) and release web points at the
+   dead appspot host. Then build the Android APK against the Railway URL for the pilot phone.
+4. Billing gates (user's call, don't nag): Gemini (OCR, 2.5) and Claude credits.
+5. Before real pharmacy accounts: `SEED_TEST_USERS=false`; before public launch: `Swagger__Enabled=false`,
+   the Phase 5 security sprint, and rotation of every burned secret (repo is public — see #22).
 
-## 4. What Phase 1+2 changed (architecture deltas since PROJECT_STATUS.md)
+## 4. Local environment (this machine)
 
-- `Program.cs` branches EF on `Database:Provider`; `Data/DesignTimeDbContextFactory.cs` gives `dotnet ef` the same switch. Committed default = Postgres.
-- One fresh `Migrations/…_InitialPostgres` migration (20 tables, postgis, geography). Old SqlServer migrations + T-SQL seeder archived in `Migrations_SqlServer_Archive/` (csproj `<Compile Remove>`; CLAUDE.md forbids deleting).
-- All 4 Dapper repos go through `Data/DbConnectionFactory.cs` (`IDbConnectionFactory` + `SqlDialect`). Raw SQL is dual-provider: double-quoted PascalCase identifiers, parameterized times/bools, dialect-branched geography + `RETURNING`. Full audit: `docs/DAPPER_AUDIT.md` (read the residual-risks section: no GIST index on `providers."Location"` yet; timestamptz needs Kind=Utc `DateTime`s).
-- `Services/GeminiApiClient.cs` (`IGeminiApiClient`) is the ONLY Gemini transport; `Gemini:Mode` = `ApiKey` (default) | `VertexAi` (compiled, for the road back to GCP). Model names flow from `VertexAI:FlashModel`/`ProModel` (section name historical, both modes read it): **`gemini-3.7-flash`** / **`gemini-3.1-pro-preview`** (user chose 3-series; no stable 3-series Pro exists yet — swap in config when one ships). No hardcoded `gemini-*` literals remain in controllers/services.
-- New EF `Services/DatabaseSeeder.cs` (provider-neutral, all 5 roles, BCrypt).
+- Containers: `medconnect-postgres` (host **55432**), `medconnect-mongo` (27017),
+  `medconnect-sqlserver` (51433, fallback only). Run: `docker compose -f docker-compose.local.yml up -d postgres`
+  → `cd MedConnect.API && dotnet run` → :5000.
+- user-secrets hold the working local `ConnectionStrings:Postgres` — its password **differs from
+  `.env`'s `POSTGRES_PASSWORD`** (the container volume was initialised with the user-secrets one).
+  Use user-secrets when scripting against the local DB.
+- Scratch DB `medconnect_railtest` exists in the local Postgres (container rehearsals); safe to drop.
+- Railway CLI 5.77, logged in as the user's personal account.
 
-## 5. Verified-working matrix (Postgres, 2026-08-21)
+## 5. Traps that cost time this session
 
-5 role logins; doctor profile w/ details; consultations & prescriptions CRUD; `/api/AiModels/available` (3 Claude tiers + 2 Gemini 3-series, 0.03–0.16 s — Mongo cache-index constructor hang is fixed); Dapper provider get-by-id/get-by-user/nearby with a real PostGIS round-trip (register with lat/lng → approve → found at ~1.2 km); `INSERT … RETURNING "Id"`. Claude endpoints fail with a clean JSON 500 (billing), nothing crashes.
+- Railway mounts volumes **root-owned** → non-root app can't write. Solved in the Dockerfile
+  entrypoint (`RAILWAY_RUN_UID=0` → chown → `setpriv` to uid 1654). Don't "simplify" it away.
+- Railway CLI: `service restart` needs `--yes` non-interactively (otherwise exits 1 / hangs);
+  `logs` streams forever unless `--lines` is given; plain-text `volume list` can show stale
+  attachment info — use `--json`.
+- Railway Config-as-Code (`railway.json`) is deprecated (cutoff 2026-12-01) → settings live in the dashboard.
+- PowerShell: `${{postgres.X}}` must be in **single quotes** (`${…}` is PS variable syntax).
+- Git Bash MSYS path conversion mangles `-e K=/abs/path` for docker — use PowerShell (DECISIONS #20).
+- swagger.json used to 500 (only the UI loaded) — fixed; if it regresses, look for `[FromForm] IFormFile`
+  or duplicate DTO class names.
+- `MedConnect.API/medconnect-sa-key.json` (GCP SA key, git-ignored) sits in the build context —
+  excluded by `.dockerignore`/`.railwayignore`; keep it that way.
+- Older traps still valid: `dotnet ef database update --no-build` right after `migrations add`
+  applies nothing; Docker Desktop wedges after reboot (`wsl --shutdown`); login JSON field is `phone`.
 
-## 6. Known traps for the next session (cost real debugging time)
+## 6. Decisions still owned by the user
 
-- `dotnet ef database update --no-build` **right after** `migrations add` silently applies nothing — build first (the migration isn't compiled yet; it even creates an empty `__EFMigrationsHistory`).
-- sqlcmd DML on `patients` (SqlServer side) needs `-I` — spatial index requires QUOTED_IDENTIFIER ON (Msg 1934).
-- Port squatters on this machine: native Postgres on 5432, Windows MongoDB service (stopped) for 27017, old cloud-sql convention on 51433. Compose already encodes the safe ports.
-- Docker Desktop sometimes wedges after reboot ("unable to start", `docker-desktop` WSL distro Stopped) → `wsl --shutdown`, kill Docker processes, relaunch. C: hovers near-full; images/WSL live on G:.
-- Flutter web in the in-app browser pane: the tab must be visible to composite frames; enable semantics via `flt-semantics-placeholder` before `read_page`.
-- Add-patient looks broken but isn't: `GET /api/patients/search` only returns patients with a consultation with the logged-in doctor (backlog **B14**, PROJECT_STATUS §4c).
-
-## 7. Decisions still owned by the user (pending)
-
-- **DECISIONS #12**: `medconnect_app/lib/` was git-ignored historically; source now committed on the branch, but the ignore-rule cleanup decision is open.
-- Claude + Gemini billing top-ups (§3). Atlas M0 cluster — only needed at Phase 4 (local Mongo container fine until then).
-- Housekeeping deletions (doc duplicates, dead screens) — must stay their own reviewed task (CLAUDE.md §3/§7).
-
-## 8. Suggested opening move for the next session
-
-Start **Phase 3** (`IFileStorage`: Local | GCS | R2 behind `Storage:Provider`, default Local) — it needs no external credits, unblocks the full scan pipeline for the 2.5 test, and is the last code phase before Railway. Checklist 3.1–3.4 in MIGRATION_PLAN; the GCS code to refactor is `Services/CloudStorageService.cs` (note its `null!` StorageClient trick in `Program.cs` — that pattern disappears once `Storage:Provider=Local` is default).
+- DECISIONS #12 (`medconnect_app/lib/` ignore-rule cleanup); housekeeping deletions as their own task.
+- When to fund Gemini/Claude; when to upgrade Railway; whether to move the project to a Talipot workspace.
+- `CLAUDE_ADDENDUM.md` at the repo root is the user's paste source for CLAUDE.md §8 — left untracked.

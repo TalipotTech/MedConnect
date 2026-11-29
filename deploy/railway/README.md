@@ -10,7 +10,7 @@
 
 | Service | Source | Notes |
 |---|---|---|
-| **api** | This repo, **Root Directory = `MedConnect.API`** (Dockerfile auto-detected) | Attach the volume at `/data`. Railway injects `PORT`; the entrypoint binds `0.0.0.0:$PORT` |
+| **api** | **Current: `railway up` from `MedConnect.API/`** (CLI upload, no GitHub link — DECISIONS #22). Later GitHub option: Root Directory = `MedConnect.API` (Dockerfile auto-detected) | Attach the volume at `/data`. Railway injects `PORT`; the entrypoint binds `0.0.0.0:$PORT` |
 | **postgres** | **Custom service from image `postgis/postgis:16-3.4`** + its own volume at `/var/lib/postgresql/data` | ⚠️ NOT the stock Postgres template — see below |
 | *(external)* MongoDB Atlas M0 | cloud.mongodb.com | Free tier; creation steps in `docs/RUNBOOK.md` §1e (new credentials, never the burned ones) |
 | *(later, 4.6)* web | Vercel/Netlify | Flutter web; its URL joins `CORS__AllowedOrigins__N` when it exists |
@@ -76,6 +76,10 @@ exists precisely so Railway's `Production` env never triggers the Cloud SQL rewr
 
 ## Service settings (dashboard → api → Settings)
 
+> Not in a `railway.json`: Railway (CLI 5.77, Nov 2026) marks Config-as-Code files deprecated —
+> "existing files keep working until 2026-12-01" — in favour of `.railway/railway.ts` IaC, which
+> takes ownership of project config. Not adopted mid-pilot (DECISIONS #22); dashboard settings persist.
+
 - **Healthcheck Path = `/health`**. Railway ignores the Dockerfile `HEALTHCHECK` (that one only
   serves local `docker run`); its own check gates each deploy — the new container must return
   200 on `/health` before traffic switches. First boot runs migrate + seed, still well inside
@@ -104,25 +108,42 @@ feature), so the Atlas IP access list can't be narrowed to Railway:
 
 **One volume on the api service, mounted at `/data`** — holds both `uploads/` (Storage) and
 `logs/` (Serilog). The Dockerfile pre-creates both dirs owned by the non-root `app` user
-(uid 1654). If writes fail with permission errors after Railway mounts over `/data`, set the
-service variable `RAILWAY_RUN_UID=0` (known Railway volume-ownership workaround) — try without
-it first.
+(uid 1654), but **Railway mounts volumes root-owned**, hiding those dirs — confirmed on the
+first deploy (`UnauthorizedAccessException: Access to the path '/data/uploads' is denied`).
+**Required: service variable `RAILWAY_RUN_UID=0`.** The container then starts as root, the
+entrypoint `chown`s `/data`, `/data/uploads`, `/data/logs` to `app` and `exec setpriv
+--reuid=app` into dotnet — the API process still runs as uid 1654 (verified locally with a
+root-owned volume + `--user 0`). Plain `docker run` (no override) starts as `app` directly.
 
 ## First deploy, step by step
 
-1. Create the Railway project → add the **postgres** service (image `postgis/postgis:16-3.4`,
-   variables + volume as above). Wait until it's running.
-2. Add the **api** service from the GitHub repo (branch `restart/railway-postgres`),
-   Root Directory `MedConnect.API`. Add the volume at `/data`. Paste the variable table.
-3. First boot: watch logs for `MIGRATE_ON_STARTUP: 1 pending migration(s): 20260820234318_InitialPostgres`,
+All from `MedConnect.API/` (the CLI stores the project link per folder; CLI ≥ 5.77):
+
+1. `railway init --name medconnect`
+2. postgres (password generated straight into the variable, never printed):
+   `$pg = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(24)).ToLower(); railway add --service postgres --image postgis/postgis:16-3.4 --variables "POSTGRES_DB=medconnect" --variables "POSTGRES_USER=medconnect" --variables "POSTGRES_PASSWORD=$pg" --variables "PGDATA=/var/lib/postgresql/data/pgdata"; Remove-Variable pg`
+   then `railway service link postgres` + `railway volume add --mount-path /var/lib/postgresql/data`.
+   Logs should end with `database system is ready to accept connections`.
+3. api: `railway add --service api` (Empty Service); variables with
+   `railway variables --service api --skip-deploys --set "K=V" ...` — use **single quotes** in
+   PowerShell around values containing `${{postgres.…}}` (`${…}` is PowerShell variable syntax);
+   secrets via stdin: `<generator> | railway variables --service api --skip-deploys --set-from-stdin Jwt__SecretKey`.
+   `railway service link api` + `railway volume add --mount-path /data`.
+   Set `RAILWAY_RUN_UID=0` (see Volume).
+4. Deploy: `railway up --service api --ci` (uploads the folder — filtered by `.gitignore` +
+   `.railwayignore`, which keeps the local GCP SA key off Railway — and builds the Dockerfile).
+   Then `railway domain --service api`.
+5. First boot: watch logs for `MIGRATE_ON_STARTUP: 1 pending migration(s): 20260820234318_InitialPostgres`,
    `✅ Database migrated`, `✅ Database seeding completed`.
-4. Generate a public domain for the api service → smoke test:
+6. Smoke test — `./deploy/railway/Smoke-Test.ps1 -BaseUrl https://<domain>` covers:
    `GET /health` → `Healthy`; `GET /swagger` → UI (needs `Swagger__Enabled=true`);
    `POST /api/auth/login` for all 5 roles (JSON field is `phone`) → 200;
    `GET /api/AiModels/available` → 5 models; upload via `POST /api/ocr/prescription` → file
    lands under `/data/uploads`, `GET /api/images/file/prescriptions/<name>` → 200.
-5. Redeploy/restart once to confirm the volume persists uploads across deploys.
-6. (4.6) Deploy Flutter web to Vercel/Netlify → add its origin as `CORS__AllowedOrigins__7`.
+7. Restart both services (`railway service restart --service <name> --yes`) to confirm volumes
+   persist: postgres logs `Database directory appears to contain a database; Skipping
+   initialization`; a previously uploaded file still proxies 200.
+8. (4.6) Deploy Flutter web to Vercel/Netlify → add its origin as `CORS__AllowedOrigins__7`.
 
 ## Rollbacks / provider portability
 
