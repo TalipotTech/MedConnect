@@ -46,3 +46,6 @@ app.*.map.json
 
 # Vercel CLI project link (per machine)
 .vercel/
+
+.vercel
+.env*
