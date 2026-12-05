@@ -1,22 +1,39 @@
 import 'package:flutter/foundation.dart' show kIsWeb, kReleaseMode;
 
 class ApiConstants {
-  // Base URL - Automatically detects environment
-  // Production (web release): https://api.suhamai.com/api
-  // Development: http://127.0.0.1:5000/api (localhost for web/iOS)
-  // Android Emulator: Use 10.0.2.2:5000
+  /// Per-build API base URL (Phase 4.6), e.g.
+  ///   flutter build web --release --dart-define=API_BASE_URL=https://<host>/api
+  ///   flutter build apk --release --dart-define=API_BASE_URL=https://<host>/api
+  /// Empty when not passed → the legacy defaults below apply.
+  static const String _apiBaseUrlOverride = String.fromEnvironment('API_BASE_URL');
+
+  // Base URL resolution:
+  // 1. --dart-define=API_BASE_URL (all deployed builds: Vercel web, Android pilot APK)
+  // 2. Legacy fallbacks (unchanged): web release → old App Engine host (dead since
+  //    the GCP shutdown); everything else → local API. Android Emulator: 10.0.2.2:5000
   static String get baseUrl {
+    if (_apiBaseUrlOverride.isNotEmpty) {
+      return _apiBaseUrlOverride.endsWith('/')
+          ? _apiBaseUrlOverride.substring(0, _apiBaseUrlOverride.length - 1)
+          : _apiBaseUrlOverride;
+    }
     // In release mode on web, use production URL
     if (kIsWeb && kReleaseMode) {
       return 'https://suhamai-api-dot-booming-being-472504-s5.el.r.appspot.com/api'; //'https://api.suhamai.com/api';
-    
+
     }
     // Development (local)
     return 'http://127.0.0.1:5000/api';
   }
 
-  /// API origin without the /api suffix, e.g. http://127.0.0.1:5000
-  static String get apiOrigin => baseUrl.replaceAll('/api', '');
+  /// API origin without the trailing /api, e.g. http://127.0.0.1:5000.
+  /// Strips only the SUFFIX: a host that starts with "api" (Railway's
+  /// https://api-production-….up.railway.app, a future api.suhamai.com) must
+  /// survive — replaceAll('/api', '') turned it into "https:/-production-…".
+  static String get apiOrigin {
+    final url = baseUrl;
+    return url.endsWith('/api') ? url.substring(0, url.length - 4) : url;
+  }
 
   /// Resolves a stored media URL for Image.network: since Phase 4 the backend
   /// stores RELATIVE proxy paths (/api/images/file/...); older records hold

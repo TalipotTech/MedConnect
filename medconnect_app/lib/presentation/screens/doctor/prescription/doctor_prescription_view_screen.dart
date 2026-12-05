@@ -54,7 +54,7 @@ class _DoctorPrescriptionViewScreenState
 
   String _getProxyImageUrl(String imageUrl) {
     final imageId = imageUrl.split('/').last;
-    final baseUrlWithoutApi = ApiConstants.baseUrl.replaceAll('/api', '');
+    final baseUrlWithoutApi = ApiConstants.apiOrigin; // suffix-only strip (Railway host starts with "api")
     return '$baseUrlWithoutApi/api/images/prescription/$imageId';
   }
 

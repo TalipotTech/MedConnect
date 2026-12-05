@@ -55,7 +55,7 @@ class _ScannedPrescriptionViewScreenState
     // Extract the image ID from the GCS URL
     final imageId = imageUrl.split('/').last;
     // Use local API endpoint for image proxy
-    final baseUrlWithoutApi = ApiConstants.baseUrl.replaceAll('/api', '');
+    final baseUrlWithoutApi = ApiConstants.apiOrigin; // suffix-only strip (Railway host starts with "api")
     return '$baseUrlWithoutApi/api/images/prescription/$imageId';
   }
 
@@ -63,7 +63,7 @@ class _ScannedPrescriptionViewScreenState
     // Extract the image ID from the GCS URL
     final imageId = imageUrl.split('/').last;
     // Use local API endpoint for refinement image proxy
-    final baseUrlWithoutApi = ApiConstants.baseUrl.replaceAll('/api', '');
+    final baseUrlWithoutApi = ApiConstants.apiOrigin; // suffix-only strip (Railway host starts with "api")
     return '$baseUrlWithoutApi/api/images/refinement/$imageId';
   }
 
