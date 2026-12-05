@@ -1,6 +1,6 @@
 # HANDOFF.md — session report for the next agent
 
-> Written 2026-11-29, end of the Railway deploy session. Read this FIRST, then `CLAUDE.md`
+> Written 2026-11-29, updated 2026-12-05 (Atlas, Vercel web, Android APK). Read this FIRST, then `CLAUDE.md`
 > (rules, incl. §8 Mediscribe direction) → `docs/MIGRATION_PLAN.md` (checklist) →
 > `docs/DECISIONS.md` (#16–#22, why). Branch: `restart/railway-postgres` — **pushed** to origin
 > (repo is PUBLIC); `main` = pre-restart baseline `49fd656`, also pushed.
@@ -13,11 +13,11 @@
 | 1 — PostgreSQL migration | ✅ closed; Postgres is the default provider, SQL Server behind `Database:Provider` |
 | 2 — Vertex → Gemini API key | ✅ code done (`Gemini:Mode=ApiKey`, 3-series models); 2.5 live OCR test blocked on Gemini billing |
 | 3 — storage abstraction | ✅ closed; `Storage:Provider=Local` default, relative `/api/images/file/...` URLs |
-| 4 — deployment | 🔄 **API live on Railway with Atlas** (4.1–4.5b, 4.8 ✅); open: 4.5c healthcheck setting + plan upgrade, 4.6 Flutter web/Android base URL, 4.7 Flutter leg |
+| 4 — deployment | 🔄 **API on Railway + Atlas, web on Vercel (https://suhamai-web.vercel.app), Android APK built** (4.1–4.6, 4.8 ✅); open: Railway plan upgrade, APK on the pilot phone, scan leg (billing), then Prompt 8 |
 | 5 — features | ⛔ not started. **Mediscribe port** (DECISIONS #21, `docs/MEDISCRIBE_PORT.md`) starts only after Phase 4 is green |
 
 **Business context**: a medical-store (pharmacy) pilot is ~mid-December 2026. It needs this API
-on Railway (done) and the Flutter app reachable on an Android phone (not yet — see §4).
+on Railway (done) and the Flutter app reachable on an Android phone (APK built 2026-12-05 against Railway — install on the phone is the user's step).
 
 ## 2. Railway (live)
 
@@ -36,7 +36,7 @@ on Railway (done) and the Flutter app reachable on an Android phone (not yet —
   `Swagger__Enabled=true`, `RAILWAY_RUN_UID=0`.
   `ConnectionStrings__MongoDB` = Atlas `Cluster0` as user `medconnect-railway` (readWrite@medconnect; DECISIONS #23).
   **NOT set yet**: `Gemini__ApiKey`, `Claude__ApiKey`
-  (both providers unfunded anyway), `CORS__AllowedOrigins__7` (after 4.6).
+  (both providers unfunded anyway). `CORS__AllowedOrigins__7=https://suhamai-web.vercel.app` (2026-12-05).
 - Verified 2026-11-29 with `deploy/railway/Smoke-Test.ps1`: /health, swagger json+UI, 5 role
   logins, upload → `/data/uploads`, proxy sha256-identical, all persisting across restarts of
   both services. OCR leg fails (no Gemini key/billing) — expected.
@@ -44,11 +44,11 @@ on Railway (done) and the Flutter app reachable on an Android phone (not yet —
 ## 3. Open items, in order
 
 1. ~~4.5b Atlas~~ ✅ 2026-12-05 — verified: AiModels 200/5 models, OCR cache + medicine cache reads hit Atlas, no Mongo errors.
-2. **4.5c** dashboard → api → Settings → Healthcheck Path `/health`; upgrade to Hobby before the pilot.
-3. **4.6 (Prompt 7)** Flutter web → Vercel; **and** `medconnect_app/lib/core/constants/api_constants.dart`
-   must take the base URL per build (`--dart-define=API_BASE_URL`): today every non-web build uses
-   `http://127.0.0.1:5000/api` (an Android APK can't reach Railway) and release web points at the
-   dead appspot host. Then build the Android APK against the Railway URL for the pilot phone.
+2. **4.5c** ✅ healthcheck path set (user). ⬜ **Upgrade Railway to Hobby before the pilot.**
+3. ~~4.6~~ ✅ 2026-12-05 — web: https://suhamai-web.vercel.app (`deploy/web/README.md`, `./deploy/web/Deploy-Web.ps1`);
+   Android: `medconnect_app/build/app/outputs/flutter-apk/app-release.apk` built with
+   `--dart-define=API_BASE_URL=https://api-production-042a5e68.up.railway.app/api` (RUNBOOK §7). User: sideload on the pilot phone, log in as Pharmacy.
+   Next prompt: **Prompt 8** (wrap-up & baseline tag) in `prompts/PROMPTS.md`.
 4. Billing gates (user's call, don't nag): Gemini (OCR, 2.5) and Claude credits.
 5. Before real pharmacy accounts: `SEED_TEST_USERS=false`; before public launch: `Swagger__Enabled=false`,
    the Phase 5 security sprint, and rotation of every burned secret (repo is public — see #22).
@@ -62,6 +62,7 @@ on Railway (done) and the Flutter app reachable on an Android phone (not yet —
   `.env`'s `POSTGRES_PASSWORD`** (the container volume was initialised with the user-secrets one).
   Use user-secrets when scripting against the local DB.
 - Scratch DB `medconnect_railtest` exists in the local Postgres (container rehearsals); safe to drop.
+- Vercel CLI 68.6 logged in as `talipottech`; `medconnect_app/.vercel/` links project `suhamai-web`.
 - Railway CLI 5.77, logged in as the user's personal account. Atlas CLI 1.60 logged in (token expires; `atlas auth login` to refresh).
 
 ## 5. Traps that cost time this session
@@ -73,6 +74,8 @@ on Railway (done) and the Flutter app reachable on an Android phone (not yet —
   attachment info — use `--json`.
 - `atlas clusters connectionStrings describe` gives a URI **without credentials** → unauthenticated connection → misleading `user is not allowed to do action [createIndex]` (DECISIONS #23).
 - Railway Config-as-Code (`railway.json`) is deprecated (cutoff 2026-12-01) → settings live in the dashboard.
+- A browser sign-in on vercel.com does not log the Vercel CLI in — use `vercel login` (device code).
+- `baseUrl.replaceAll('/api','')` breaks hosts starting with `api` — use `ApiConstants.apiOrigin`.
 - PowerShell: `${{postgres.X}}` must be in **single quotes** (`${…}` is PS variable syntax).
 - Git Bash MSYS path conversion mangles `-e K=/abs/path` for docker — use PowerShell (DECISIONS #20).
 - swagger.json used to 500 (only the UI loaded) — fixed; if it regresses, look for `[FromForm] IFormFile`

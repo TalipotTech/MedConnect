@@ -324,3 +324,20 @@ Smoke test from the repo root: `./deploy/railway/Smoke-Test.ps1 -BaseUrl https:/
 - Rollback: dashboard → api → Deployments → older deployment → Redeploy.
 - Migrations run at boot while `MIGRATE_ON_STARTUP=true`; flip `SEED_TEST_USERS=false` (and consider `Swagger__Enabled=false`) once real pharmacy accounts exist.
 - Upload/proxy check while OCR is billing-blocked: the upload 500s *after* storing; take the path from the log line `Stored N bytes at prescriptions/<guid>.jpg` → `Smoke-Test.ps1 -ObjectPath prescriptions/<guid>.jpg`.
+
+## 7. Flutter web (Vercel) + Android pilot APK (Phase 4.6, 2026-12-05)
+
+Both builds bake the API URL in at build time via `--dart-define=API_BASE_URL` (`api_constants.dart`).
+Full web procedure, caching rationale, custom-domain steps: `deploy/web/README.md`.
+
+```powershell
+# Web → Vercel production (https://suhamai-web.vercel.app)
+./deploy/web/Deploy-Web.ps1
+# Android release APK (signed with the git-ignored android/key.properties + app/keystore/suhamai-release.keystore)
+cd medconnect_app; flutter build apk --release --dart-define=API_BASE_URL=https://api-production-042a5e68.up.railway.app/api
+# → medconnect_app/build/app/outputs/flutter-apk/app-release.apk  (sideload: copy to phone, allow "install unknown apps")
+```
+
+- Without the define, release web falls back to the dead App Engine host and every other build to `127.0.0.1:5000` — always pass it for anything leaving this machine.
+- A new web origin (preview URL, custom domain) must be added on Railway as `CORS__AllowedOrigins__N` (N ≥ 8); the native Android app is not subject to CORS.
+- Changing the API host means rebuilding web **and** reinstalling the APK.
