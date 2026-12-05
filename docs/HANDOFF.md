@@ -11,9 +11,9 @@
 |---|---|
 | 0 — run locally again | ✅ closed |
 | 1 — PostgreSQL migration | ✅ closed; Postgres is the default provider, SQL Server behind `Database:Provider` |
-| 2 — Vertex → Gemini API key | ✅ code done (`Gemini:Mode=ApiKey`, 3-series models); 2.5 live OCR test blocked on Gemini billing |
+| 2 — Vertex → Gemini API key | ✅ code done (`Gemini:Mode=ApiKey`, 3-series models); 2.5 live OCR blocked: Railway's Gemini key is free-tier (Pro quota 0) — enable billing |
 | 3 — storage abstraction | ✅ closed; `Storage:Provider=Local` default, relative `/api/images/file/...` URLs |
-| 4 — deployment | 🔄 **API on Railway + Atlas, web on Vercel (https://suhamai-web.vercel.app), Android APK built** (4.1–4.6, 4.8 ✅); open: Railway plan upgrade, APK on the pilot phone, scan leg (billing), then Prompt 8 |
+| 4 — deployment | 🔄 **API on Railway + Atlas, web on Vercel (https://suhamai-web.vercel.app), Android APK built** (4.1–4.6, 4.8 ✅); open: Railway plan upgrade, APK on the pilot phone, Gemini billing for OCR, then Prompt 8. Claude leg ✅ |
 | 5 — features | ⛔ not started. **Mediscribe port** (DECISIONS #21, `docs/MEDISCRIBE_PORT.md`) starts only after Phase 4 is green |
 
 **Business context**: a medical-store (pharmacy) pilot is ~mid-December 2026. It needs this API
@@ -35,8 +35,8 @@ on Railway (done) and the Flutter app reachable on an Android phone (APK built 2
   sink → `/data/logs` (7 files), `MIGRATE_ON_STARTUP=true`, `SEED_TEST_USERS=true`,
   `Swagger__Enabled=true`, `RAILWAY_RUN_UID=0`.
   `ConnectionStrings__MongoDB` = Atlas `Cluster0` as user `medconnect-railway` (readWrite@medconnect; DECISIONS #23).
-  **NOT set yet**: `Gemini__ApiKey`, `Claude__ApiKey`
-  (both providers unfunded anyway). `CORS__AllowedOrigins__7=https://suhamai-web.vercel.app` (2026-12-05).
+  `Gemini__ApiKey`, `Claude__ApiKey` set 2026-12-05 (DECISIONS #25): Claude ✅; Gemini key is
+  free-tier → OCR fails until billing is enabled on its AI Studio project. `CORS__AllowedOrigins__7=https://suhamai-web.vercel.app` (2026-12-05).
 - Verified 2026-11-29 with `deploy/railway/Smoke-Test.ps1`: /health, swagger json+UI, 5 role
   logins, upload → `/data/uploads`, proxy sha256-identical, all persisting across restarts of
   both services. OCR leg fails (no Gemini key/billing) — expected.
@@ -49,7 +49,9 @@ on Railway (done) and the Flutter app reachable on an Android phone (APK built 2
    Android: `medconnect_app/build/app/outputs/flutter-apk/app-release.apk` built with
    `--dart-define=API_BASE_URL=https://api-production-042a5e68.up.railway.app/api` (RUNBOOK §7). User: sideload on the pilot phone, log in as Pharmacy.
    Next prompt: **Prompt 8** (wrap-up & baseline tag) in `prompts/PROMPTS.md`.
-4. Billing gates (user's call, don't nag): Gemini (OCR, 2.5) and Claude credits.
+4. **Gemini billing** (user): enable billing on the AI Studio project of the key now on Railway, then re-run
+   `./deploy/railway/Smoke-Test.ps1 -BaseUrl https://api-production-042a5e68.up.railway.app` (upload leg = OCR)
+   and one scan from the app. Claude is funded and verified (DECISIONS #25).
 5. Before real pharmacy accounts: `SEED_TEST_USERS=false`; before public launch: `Swagger__Enabled=false`,
    the Phase 5 security sprint, and rotation of every burned secret (repo is public — see #22).
 
