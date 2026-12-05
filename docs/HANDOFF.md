@@ -13,7 +13,7 @@
 | 1 — PostgreSQL migration | ✅ closed; Postgres is the default provider, SQL Server behind `Database:Provider` |
 | 2 — Vertex → Gemini API key | ✅ code done (`Gemini:Mode=ApiKey`, 3-series models); 2.5 live OCR test blocked on Gemini billing |
 | 3 — storage abstraction | ✅ closed; `Storage:Provider=Local` default, relative `/api/images/file/...` URLs |
-| 4 — deployment | 🔄 **API live on Railway** (4.1–4.5, 4.8 ✅); open: 4.5b Mongo Atlas, 4.5c healthcheck setting + plan upgrade, 4.6 Flutter web/Android base URL, 4.7 Flutter leg |
+| 4 — deployment | 🔄 **API live on Railway with Atlas** (4.1–4.5b, 4.8 ✅); open: 4.5c healthcheck setting + plan upgrade, 4.6 Flutter web/Android base URL, 4.7 Flutter leg |
 | 5 — features | ⛔ not started. **Mediscribe port** (DECISIONS #21, `docs/MEDISCRIBE_PORT.md`) starts only after Phase 4 is green |
 
 **Business context**: a medical-store (pharmacy) pilot is ~mid-December 2026. It needs this API
@@ -34,7 +34,8 @@ on Railway (done) and the Flutter app reachable on an Android phone (not yet —
   stdin, never printed), `Storage__Provider=Local`, `Storage__LocalPath=/data/uploads`, Serilog file
   sink → `/data/logs` (7 files), `MIGRATE_ON_STARTUP=true`, `SEED_TEST_USERS=true`,
   `Swagger__Enabled=true`, `RAILWAY_RUN_UID=0`.
-  **NOT set yet**: `ConnectionStrings__MongoDB` (Atlas — user), `Gemini__ApiKey`, `Claude__ApiKey`
+  `ConnectionStrings__MongoDB` = Atlas `Cluster0` as user `medconnect-railway` (readWrite@medconnect; DECISIONS #23).
+  **NOT set yet**: `Gemini__ApiKey`, `Claude__ApiKey`
   (both providers unfunded anyway), `CORS__AllowedOrigins__7` (after 4.6).
 - Verified 2026-11-29 with `deploy/railway/Smoke-Test.ps1`: /health, swagger json+UI, 5 role
   logins, upload → `/data/uploads`, proxy sha256-identical, all persisting across restarts of
@@ -42,10 +43,7 @@ on Railway (done) and the Flutter app reachable on an Android phone (not yet —
 
 ## 3. Open items, in order
 
-1. **4.5b Atlas** — user creates M0 + new DB user (readWrite on `medconnect`) + `0.0.0.0/0`
-   allowlist (Railway Hobby has no static egress), then sets the URI:
-   `"<uri>" | railway variables --service api --set-from-stdin ConnectionStrings__MongoDB`.
-   Verify `GET /api/AiModels/available` (with a token) returns 5 models quickly — without Mongo it hangs ~90 s+.
+1. ~~4.5b Atlas~~ ✅ 2026-12-05 — verified: AiModels 200/5 models, OCR cache + medicine cache reads hit Atlas, no Mongo errors.
 2. **4.5c** dashboard → api → Settings → Healthcheck Path `/health`; upgrade to Hobby before the pilot.
 3. **4.6 (Prompt 7)** Flutter web → Vercel; **and** `medconnect_app/lib/core/constants/api_constants.dart`
    must take the base URL per build (`--dart-define=API_BASE_URL`): today every non-web build uses
@@ -64,7 +62,7 @@ on Railway (done) and the Flutter app reachable on an Android phone (not yet —
   `.env`'s `POSTGRES_PASSWORD`** (the container volume was initialised with the user-secrets one).
   Use user-secrets when scripting against the local DB.
 - Scratch DB `medconnect_railtest` exists in the local Postgres (container rehearsals); safe to drop.
-- Railway CLI 5.77, logged in as the user's personal account.
+- Railway CLI 5.77, logged in as the user's personal account. Atlas CLI 1.60 logged in (token expires; `atlas auth login` to refresh).
 
 ## 5. Traps that cost time this session
 
@@ -73,6 +71,7 @@ on Railway (done) and the Flutter app reachable on an Android phone (not yet —
 - Railway CLI: `service restart` needs `--yes` non-interactively (otherwise exits 1 / hangs);
   `logs` streams forever unless `--lines` is given; plain-text `volume list` can show stale
   attachment info — use `--json`.
+- `atlas clusters connectionStrings describe` gives a URI **without credentials** → unauthenticated connection → misleading `user is not allowed to do action [createIndex]` (DECISIONS #23).
 - Railway Config-as-Code (`railway.json`) is deprecated (cutoff 2026-12-01) → settings live in the dashboard.
 - PowerShell: `${{postgres.X}}` must be in **single quotes** (`${…}` is PS variable syntax).
 - Git Bash MSYS path conversion mangles `-e K=/abs/path` for docker — use PowerShell (DECISIONS #20).
