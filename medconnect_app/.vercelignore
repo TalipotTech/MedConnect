@@ -1,0 +1,7 @@
+# Upload ONLY the prebuilt Flutter web output (flutter build web runs locally —
+# Vercel has no Flutter SDK). Everything else in medconnect_app stays local.
+/*
+!/vercel.json
+!/build
+/build/*
+!/build/web
