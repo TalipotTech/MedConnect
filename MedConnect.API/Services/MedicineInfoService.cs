@@ -117,7 +117,9 @@ Format the response as JSON with these fields:
 
 IMPORTANT: Output ONLY valid, complete JSON. No markdown, no code blocks, no extra text. Ensure all objects and arrays are properly closed.";
 
-            var jsonResponse = await _claudeService.ChatWithContextAsync("", prompt, null);
+            // 4096, not the 1024 chat default: current Claude models answer this 7-age-group prompt
+            // in ~1.2-2k tokens, and a cut-off reply is unparseable JSON (fallback "not available").
+            var jsonResponse = await _claudeService.ChatWithContextAsync("", prompt, null, maxTokens: 4096);
             
             // Clean the response - remove markdown code fences if present
             var cleanedJson = CleanJsonResponse(jsonResponse);
