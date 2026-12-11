@@ -27,7 +27,9 @@ class _ProviderScanScreenState extends State<ProviderScanScreen> {
   final _doctorNameController = TextEditingController();
   final _clinicNameController = TextEditingController();
   final ImagePicker _picker = ImagePicker();
-  
+  // Lets us scroll the success card into view once it renders below the form.
+  final _resultCardKey = GlobalKey();
+
   XFile? _selectedImage;
   bool _isUploading = false;
   Map<String, dynamic>? _scanResult;
@@ -98,6 +100,7 @@ class _ProviderScanScreenState extends State<ProviderScanScreen> {
           _isUploading = false;
         });
         _showSuccess('Prescription scanned successfully!');
+        _scrollToResult();
       } else {
         throw Exception('Failed to upload: ${response.data}');
       }
@@ -107,6 +110,21 @@ class _ProviderScanScreenState extends State<ProviderScanScreen> {
       });
       _showError('Failed to upload prescription: $e');
     }
+  }
+
+  /// The result card is added below the image card, usually off-screen; bring it into view
+  /// after the frame that builds it.
+  void _scrollToResult() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final cardContext = _resultCardKey.currentContext;
+      if (cardContext == null) return;
+      Scrollable.ensureVisible(
+        cardContext,
+        duration: const Duration(milliseconds: 400),
+        curve: Curves.easeOut,
+        alignment: 1.0, // card's bottom edge at the bottom of the viewport
+      );
+    });
   }
 
   void _showError(String message) {
@@ -345,33 +363,11 @@ class _ProviderScanScreenState extends State<ProviderScanScreen> {
                 ),
               ),
 
-              const SizedBox(height: 16),
-
-              // Upload Button
-              ElevatedButton.icon(
-                onPressed: _isUploading ? null : _uploadPrescription,
-                icon: _isUploading
-                    ? const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
-                        ),
-                      )
-                    : const Icon(Icons.cloud_upload),
-                label: Text(_isUploading ? 'Uploading...' : 'Scan Prescription'),
-                style: ElevatedButton.styleFrom(
-                  padding: const EdgeInsets.all(16),
-                  backgroundColor: Theme.of(context).colorScheme.primary,
-                  foregroundColor: Colors.white,
-                ),
-              ),
-
-              // Scan Result
+              // Scan Result (the Scan button is pinned in bottomNavigationBar below)
               if (_scanResult != null) ...[
-                const SizedBox(height: 24),
+                const SizedBox(height: 16),
                 Card(
+                  key: _resultCardKey,
                   color: Colors.green.shade50,
                   child: Padding(
                     padding: const EdgeInsets.all(16),
@@ -396,27 +392,33 @@ class _ProviderScanScreenState extends State<ProviderScanScreen> {
                         _buildResultItem('Patient', _scanResult!['ocrData']['patientName'] ?? 'Not detected'),
                         _buildResultItem('Medicines', '${(_scanResult!['medicines'] as List).length} detected'),
                         const SizedBox(height: 16),
+                        // Expanded halves so both buttons fit on narrow phones
+                        // (fixed 24px padding pushed "Scan Another" off the edge at 375px).
                         Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                           children: [
-                            ElevatedButton.icon(
-                              onPressed: () {
-                                // Navigate to scanned prescription view
-                                final prescriptionId = _scanResult!['id'];
-                                context.push('/prescription/view/$prescriptionId');
-                              },
-                              icon: const Icon(Icons.visibility),
-                              label: const Text('View Details'),
-                              style: ElevatedButton.styleFrom(
-                                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                            Expanded(
+                              child: ElevatedButton.icon(
+                                onPressed: () {
+                                  // Navigate to scanned prescription view
+                                  final prescriptionId = _scanResult!['id'];
+                                  context.push('/prescription/view/$prescriptionId');
+                                },
+                                icon: const Icon(Icons.visibility),
+                                label: const Text('View Details'),
+                                style: ElevatedButton.styleFrom(
+                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+                                ),
                               ),
                             ),
-                            OutlinedButton.icon(
-                              onPressed: _resetForm,
-                              icon: const Icon(Icons.add),
-                              label: const Text('Scan Another'),
-                              style: OutlinedButton.styleFrom(
-                                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                onPressed: _resetForm,
+                                icon: const Icon(Icons.add),
+                                label: const Text('Scan Another'),
+                                style: OutlinedButton.styleFrom(
+                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+                                ),
                               ),
                             ),
                           ],
@@ -427,6 +429,32 @@ class _ProviderScanScreenState extends State<ProviderScanScreen> {
                 ),
               ],
             ],
+          ),
+        ),
+      ),
+      // Pinned so the primary action is always fully on screen (it used to sit at the end of the
+      // scroll view, cut off at the bottom edge); SafeArea keeps it above Android's nav bar.
+      bottomNavigationBar: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+          child: ElevatedButton.icon(
+            onPressed: _isUploading ? null : _uploadPrescription,
+            icon: _isUploading
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
+                  )
+                : const Icon(Icons.cloud_upload),
+            label: Text(_isUploading ? 'Uploading...' : 'Scan Prescription'),
+            style: ElevatedButton.styleFrom(
+              padding: const EdgeInsets.all(16),
+              backgroundColor: Theme.of(context).colorScheme.primary,
+              foregroundColor: Colors.white,
+            ),
           ),
         ),
       ),
