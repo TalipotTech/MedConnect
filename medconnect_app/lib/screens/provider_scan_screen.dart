@@ -30,10 +30,20 @@ class _ProviderScanScreenState extends State<ProviderScanScreen> {
   // Lets us scroll the success card into view once it renders below the form.
   final _resultCardKey = GlobalKey();
 
+  // Review step: after a scan the pharmacist checks the details (typed, else read from the image)
+  // and saves them. The scan already created the record as "Created"; Save marks it "Saved".
+  final _reviewPatientNameController = TextEditingController();
+  final _reviewDoctorNameController = TextEditingController();
+  final _reviewClinicNameController = TextEditingController();
+
   XFile? _selectedImage;
   bool _isUploading = false;
+  bool _isSaving = false;
+  bool _isSaved = false;
   Map<String, dynamic>? _scanResult;
   String _medicineForWhom = 'self'; // Default value
+
+  bool get _isScanned => _scanResult != null;
 
   @override
   void dispose() {
@@ -41,7 +51,51 @@ class _ProviderScanScreenState extends State<ProviderScanScreen> {
     _patientNameController.dispose();
     _doctorNameController.dispose();
     _clinicNameController.dispose();
+    _reviewPatientNameController.dispose();
+    _reviewDoctorNameController.dispose();
+    _reviewClinicNameController.dispose();
     super.dispose();
+  }
+
+  /// Fill the review fields from what the API stored (typed values win, else read from the image).
+  void _prefillReview(Map<String, dynamic> data) {
+    final details = data['providerDetails'] as Map<String, dynamic>?;
+    final patientName = (details?['patientName'] ?? _patientNameController.text).toString();
+    // "Unknown" is the API's placeholder for a patient record created without a name.
+    _reviewPatientNameController.text = patientName == 'Unknown' ? '' : patientName;
+    _reviewDoctorNameController.text = (details?['doctorName'] ?? '').toString();
+    // The API already applied "typed, else readable OCR value" (placeholders dropped) — use it as-is.
+    _reviewClinicNameController.text = (details?['clinicName'] ?? '').toString();
+  }
+
+  Future<void> _saveDetails() async {
+    final id = _scanResult?['id'];
+    if (id == null) return;
+    setState(() => _isSaving = true);
+    try {
+      final response = await ApiClient().put(
+        '/v1/prescription-scans/provider-scan/$id/details',
+        data: {
+          'providerId': widget.providerId,
+          'patientName': _reviewPatientNameController.text.trim(),
+          'doctorName': _reviewDoctorNameController.text.trim(),
+          'clinicName': _reviewClinicNameController.text.trim(),
+          'medicineForWhom': _medicineForWhom,
+        },
+      );
+      if (response.statusCode == 200) {
+        setState(() {
+          _isSaving = false;
+          _isSaved = true;
+        });
+        _showSuccess('Prescription saved');
+      } else {
+        throw Exception('Failed to save: ${response.data}');
+      }
+    } catch (e) {
+      setState(() => _isSaving = false);
+      _showError('Failed to save prescription: $e');
+    }
   }
 
   Future<void> _pickImage(ImageSource source) async {
@@ -98,8 +152,10 @@ class _ProviderScanScreenState extends State<ProviderScanScreen> {
         setState(() {
           _scanResult = data['data'];
           _isUploading = false;
+          _isSaved = false;
+          _prefillReview(_scanResult!);
         });
-        _showSuccess('Prescription scanned successfully!');
+        _showSuccess('Scanned — check the details and tap Save');
         _scrollToResult();
       } else {
         throw Exception('Failed to upload: ${response.data}');
@@ -143,6 +199,10 @@ class _ProviderScanScreenState extends State<ProviderScanScreen> {
     setState(() {
       _selectedImage = null;
       _scanResult = null;
+      _isSaved = false;
+      _reviewPatientNameController.clear();
+      _reviewDoctorNameController.clear();
+      _reviewClinicNameController.clear();
       _patientPhoneController.clear();
       _patientNameController.clear();
       _doctorNameController.clear();
@@ -186,6 +246,7 @@ class _ProviderScanScreenState extends State<ProviderScanScreen> {
                       const SizedBox(height: 16),
                       TextFormField(
                         controller: _patientPhoneController,
+                        enabled: !_isScanned, // after a scan, edit in the review card
                         decoration: const InputDecoration(
                           labelText: 'Patient Phone *',
                           hintText: '10-digit mobile number',
@@ -206,6 +267,7 @@ class _ProviderScanScreenState extends State<ProviderScanScreen> {
                       const SizedBox(height: 16),
                       TextFormField(
                         controller: _patientNameController,
+                        enabled: !_isScanned, // after a scan, edit in the review card
                         decoration: const InputDecoration(
                           labelText: 'Patient Name (Optional)',
                           hintText: 'Full name',
@@ -217,6 +279,7 @@ class _ProviderScanScreenState extends State<ProviderScanScreen> {
                       const SizedBox(height: 16),
                       TextFormField(
                         controller: _doctorNameController,
+                        enabled: !_isScanned, // after a scan, edit in the review card
                         decoration: const InputDecoration(
                           labelText: 'Doctor Name (Optional)',
                           hintText: 'Prescribing doctor',
@@ -228,6 +291,7 @@ class _ProviderScanScreenState extends State<ProviderScanScreen> {
                       const SizedBox(height: 16),
                       TextFormField(
                         controller: _clinicNameController,
+                        enabled: !_isScanned, // after a scan, edit in the review card
                         decoration: const InputDecoration(
                           labelText: 'Clinic Name (Optional)',
                           hintText: 'Clinic or hospital',
@@ -248,11 +312,13 @@ class _ProviderScanScreenState extends State<ProviderScanScreen> {
                           DropdownMenuItem(value: 'self', child: Text('Self')),
                           DropdownMenuItem(value: 'others', child: Text('Others')),
                         ],
-                        onChanged: (value) {
-                          setState(() {
-                            _medicineForWhom = value ?? 'self';
-                          });
-                        },
+                        onChanged: _isSaved
+                            ? null
+                            : (value) {
+                                setState(() {
+                                  _medicineForWhom = value ?? 'self';
+                                });
+                              },
                       ),
                     ],
                   ),
@@ -295,7 +361,7 @@ class _ProviderScanScreenState extends State<ProviderScanScreen> {
                           children: [
                             Expanded(
                               child: OutlinedButton.icon(
-                                onPressed: () => _pickImage(ImageSource.camera),
+                                onPressed: _isScanned ? null : () => _pickImage(ImageSource.camera),
                                 icon: const Icon(Icons.camera_alt),
                                 label: const Text('Retake'),
                               ),
@@ -303,7 +369,7 @@ class _ProviderScanScreenState extends State<ProviderScanScreen> {
                             const SizedBox(width: 8),
                             Expanded(
                               child: OutlinedButton.icon(
-                                onPressed: () => _pickImage(ImageSource.gallery),
+                                onPressed: _isScanned ? null : () => _pickImage(ImageSource.gallery),
                                 icon: const Icon(Icons.photo_library),
                                 label: const Text('Change'),
                               ),
@@ -363,65 +429,60 @@ class _ProviderScanScreenState extends State<ProviderScanScreen> {
                 ),
               ),
 
-              // Scan Result (the Scan button is pinned in bottomNavigationBar below)
+              // Review & save card (the primary action is pinned in bottomNavigationBar below)
               if (_scanResult != null) ...[
                 const SizedBox(height: 16),
                 Card(
                   key: _resultCardKey,
-                  color: Colors.green.shade50,
+                  color: _isSaved ? Colors.green.shade50 : Colors.blue.shade50,
                   child: Padding(
                     padding: const EdgeInsets.all(16),
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Row(
                           children: [
-                            Icon(Icons.check_circle, color: Colors.green),
+                            Icon(
+                              _isSaved ? Icons.check_circle : Icons.fact_check,
+                              color: _isSaved ? Colors.green : Colors.blue,
+                            ),
                             const SizedBox(width: 8),
-                            Text(
-                              'Scan Successful!',
-                              style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                                color: Colors.green.shade900,
+                            Expanded(
+                              child: Text(
+                                _isSaved ? 'Prescription Saved' : 'Check details and save',
+                                style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                                  color: _isSaved ? Colors.green.shade900 : Colors.blue.shade900,
+                                ),
                               ),
                             ),
                           ],
                         ),
-                        const Divider(),
-                        _buildResultItem('Prescription ID', _scanResult!['id']),
-                        _buildResultItem('Doctor', _scanResult!['ocrData']['doctorName'] ?? 'Not detected'),
-                        _buildResultItem('Patient', _scanResult!['ocrData']['patientName'] ?? 'Not detected'),
+                        if (!_isSaved)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 4),
+                            child: Text(
+                              'Filled in from the prescription where readable. Correct anything wrong, then tap Save.',
+                              style: TextStyle(color: Colors.grey[700], fontSize: 13),
+                            ),
+                          ),
+                        const Divider(height: 24),
+                        _buildReviewField(_reviewPatientNameController, 'Patient Name', Icons.person),
+                        _buildReviewField(_reviewDoctorNameController, 'Doctor Name', Icons.medical_services),
+                        _buildReviewField(_reviewClinicNameController, 'Clinic / Hospital', Icons.local_hospital),
+                        _buildResultItem('Patient Phone', _patientPhoneController.text),
                         _buildResultItem('Medicines', '${(_scanResult!['medicines'] as List).length} detected'),
-                        const SizedBox(height: 16),
-                        // Expanded halves so both buttons fit on narrow phones
-                        // (fixed 24px padding pushed "Scan Another" off the edge at 375px).
-                        Row(
-                          children: [
-                            Expanded(
-                              child: ElevatedButton.icon(
-                                onPressed: () {
-                                  // Navigate to scanned prescription view
-                                  final prescriptionId = _scanResult!['id'];
-                                  context.push('/prescription/view/$prescriptionId');
-                                },
-                                icon: const Icon(Icons.visibility),
-                                label: const Text('View Details'),
-                                style: ElevatedButton.styleFrom(
-                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: OutlinedButton.icon(
-                                onPressed: _resetForm,
-                                icon: const Icon(Icons.add),
-                                label: const Text('Scan Another'),
-                                style: OutlinedButton.styleFrom(
-                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
-                                ),
-                              ),
-                            ),
-                          ],
+                        const SizedBox(height: 12),
+                        OutlinedButton.icon(
+                          onPressed: () {
+                            // Navigate to scanned prescription view
+                            final prescriptionId = _scanResult!['id'];
+                            context.push('/prescription/view/$prescriptionId');
+                          },
+                          icon: const Icon(Icons.visibility),
+                          label: const Text('View Details'),
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+                          ),
                         ),
                       ],
                     ),
@@ -432,30 +493,70 @@ class _ProviderScanScreenState extends State<ProviderScanScreen> {
           ),
         ),
       ),
-      // Pinned so the primary action is always fully on screen (it used to sit at the end of the
-      // scroll view, cut off at the bottom edge); SafeArea keeps it above Android's nav bar.
+      // Pinned so the primary action is always fully on screen; SafeArea keeps it above Android's
+      // nav bar. One button walks the flow: Scan Prescription -> Save Prescription -> Scan Another.
       bottomNavigationBar: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-          child: ElevatedButton.icon(
-            onPressed: _isUploading ? null : _uploadPrescription,
-            icon: _isUploading
-                ? const SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: Colors.white,
-                    ),
-                  )
-                : const Icon(Icons.cloud_upload),
-            label: Text(_isUploading ? 'Uploading...' : 'Scan Prescription'),
-            style: ElevatedButton.styleFrom(
-              padding: const EdgeInsets.all(16),
-              backgroundColor: Theme.of(context).colorScheme.primary,
-              foregroundColor: Colors.white,
-            ),
-          ),
+          child: _buildPrimaryAction(),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPrimaryAction() {
+    final busy = _isUploading || _isSaving;
+    final String label;
+    final IconData icon;
+    final VoidCallback? onPressed;
+    if (!_isScanned) {
+      label = _isUploading ? 'Scanning...' : 'Scan Prescription';
+      icon = Icons.cloud_upload;
+      onPressed = busy ? null : _uploadPrescription;
+    } else if (!_isSaved) {
+      label = _isSaving ? 'Saving...' : 'Save Prescription';
+      icon = Icons.save;
+      onPressed = busy ? null : _saveDetails;
+    } else {
+      label = 'Scan Another';
+      icon = Icons.add_a_photo;
+      onPressed = _resetForm;
+    }
+    return ElevatedButton.icon(
+      onPressed: onPressed,
+      icon: busy
+          ? const SizedBox(
+              width: 20,
+              height: 20,
+              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+            )
+          : Icon(icon),
+      label: Text(label),
+      style: ElevatedButton.styleFrom(
+        padding: const EdgeInsets.all(16),
+        backgroundColor: _isScanned && !_isSaved
+            ? Colors.green.shade700
+            : Theme.of(context).colorScheme.primary,
+        foregroundColor: Colors.white,
+      ),
+    );
+  }
+
+  Widget _buildReviewField(TextEditingController controller, String label, IconData icon) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: TextField(
+        controller: controller,
+        enabled: !_isSaved && !_isSaving,
+        textCapitalization: TextCapitalization.words,
+        decoration: InputDecoration(
+          labelText: label,
+          hintText: 'Not found on prescription',
+          prefixIcon: Icon(icon),
+          border: const OutlineInputBorder(),
+          filled: true,
+          fillColor: Colors.white,
+          isDense: true,
         ),
       ),
     );
