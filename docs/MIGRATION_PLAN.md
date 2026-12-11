@@ -68,4 +68,11 @@ Goal: see the app work after the 7-month gap. Cloud SQL is gone (billing), so th
 - ⏭️ Doctor prescription workflow polish · Lab role completion · Patient views
 - ⏭️ Mediscribe patient-chat port onto suhamai.com (against this API)
 - ⏭️ Kerala directory pages (programmatic SEO) · medicine search
+- ⏭️ **Android distribution via Google Play + in-app updates** (DECISIONS #27) — replaces sideloaded APKs once the Flutter scanner leaves probation:
+  - Play Console account (one-time fee) · app `com.suhamai.healthcare` · upload key = existing release keystore (enrol in Play App Signing) · privacy policy URL + data-safety form (camera, health data) · store listing
+  - Pilot on the **closed/internal testing track** (testers by email, no public listing), promote the same build to production
+  - Version discipline: bump the build number after `+` in `pubspec.yaml` on every release (currently `1.0.0-preview+1`; Play rejects reused version codes)
+  - `in_app_update` package: flexible update prompt by default, immediate (blocking) update for critical releases
+  - API `GET /api/app/version` → `{ minVersion, latestVersion }` from config (`App__MinVersion`, …); app below `minVersion` shows "Please update" + opens the Play listing — protects against API changes that break old builds. Controller endpoint with the usual auth rules, not a minimal-API endpoint (CLAUDE.md §4)
+  - Optional later: Shorebird code push for Dart-only hotfixes between store releases
 - ⏭️ Security hardening sprint: rotate ALL committed secrets, authorize minimal-API endpoints + 4 controllers, refresh-token store/rotation/`tokenType` check — **must complete before any public marketing push**
