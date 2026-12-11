@@ -85,19 +85,30 @@ public class DatabaseSeeder
                 });
             }
 
-            // The old seeder also exposed the pharmacy through the provider directory
-            if (!await _context.Providers.AnyAsync(p => p.UserId == pharmacyUser.Id))
+            // The old seeder also exposed the pharmacy through the provider directory.
+            // ProviderCode "provider-mvp" is what the Flutter provider-scan route sends by default
+            // (router.dart); without it every pharmacy scan is a 400. Backfilled onto an existing
+            // row too, unless some other provider already owns the code. DECISIONS #26.
+            const string MvpProviderCode = "provider-mvp";
+            var mvpCodeTaken = await _context.Providers.AnyAsync(p => p.ProviderCode == MvpProviderCode && p.UserId != pharmacyUser.Id);
+            var pharmacyProvider = await _context.Providers.FirstOrDefaultAsync(p => p.UserId == pharmacyUser.Id);
+            if (pharmacyProvider == null)
             {
                 _context.Providers.Add(new Provider
                 {
                     UserId = pharmacyUser.Id,
                     BusinessName = "MedPlus Pharmacy",
                     BusinessType = "Pharmacy",
+                    ProviderCode = mvpCodeTaken ? null : MvpProviderCode,
                     Address = "456 Brigade Road, Bangalore, Karnataka",
                     ServiceRadiusKm = 5,
                     DeliveryEnabled = true,
                     IsActive = true
                 });
+            }
+            else if (pharmacyProvider.ProviderCode == null && !mvpCodeTaken)
+            {
+                pharmacyProvider.ProviderCode = MvpProviderCode;
             }
 
             if (!await _context.Labs.AnyAsync(l => l.UserId == labUser.Id))
