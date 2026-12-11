@@ -1,6 +1,6 @@
 # HANDOFF.md — session report for the next agent
 
-> Written 2026-11-29, updated 2026-12-05 (Atlas, Vercel web, Android APK). Read this FIRST, then `CLAUDE.md`
+> Written 2026-11-29, updated 2026-12-05 (Atlas, Vercel web, Android APK) and 2026-12-11 (AI keys, pharmacy scan). Read this FIRST, then `CLAUDE.md`
 > (rules, incl. §8 Mediscribe direction) → `docs/MIGRATION_PLAN.md` (checklist) →
 > `docs/DECISIONS.md` (#16–#22, why). Branch: `restart/railway-postgres` — **pushed** to origin
 > (repo is PUBLIC); `main` = pre-restart baseline `49fd656`, also pushed.
@@ -11,9 +11,9 @@
 |---|---|
 | 0 — run locally again | ✅ closed |
 | 1 — PostgreSQL migration | ✅ closed; Postgres is the default provider, SQL Server behind `Database:Provider` |
-| 2 — Vertex → Gemini API key | ✅ code done (`Gemini:Mode=ApiKey`, 3-series models); 2.5 live OCR blocked: Railway's Gemini key is free-tier (Pro quota 0) — enable billing |
+| 2 — Vertex → Gemini API key | ✅ code done (`Gemini:Mode=ApiKey`, 3-series models); ✅ live OCR verified on Railway 2026-12-11 (billing enabled) |
 | 3 — storage abstraction | ✅ closed; `Storage:Provider=Local` default, relative `/api/images/file/...` URLs |
-| 4 — deployment | 🔄 **API on Railway + Atlas, web on Vercel (https://suhamai-web.vercel.app), Android APK built** (4.1–4.6, 4.8 ✅); open: Railway plan upgrade, APK on the pilot phone, Gemini billing for OCR, then Prompt 8. Claude leg ✅ |
+| 4 — deployment | 🔄 **API on Railway + Atlas, web on Vercel (https://suhamai-web.vercel.app), Android APK built** (4.1–4.6, 4.8 ✅); pharmacy scan (OCR → save) ✅ 2026-12-11; open: **new Claude key** (401 since ≤12-11), Railway plan upgrade, APK on the pilot phone, pilot pharmacy's `provider-mvp` row, then Prompt 8 |
 | 5 — features | ⛔ not started. **Mediscribe port** (DECISIONS #21, `docs/MEDISCRIBE_PORT.md`) starts only after Phase 4 is green |
 
 **Business context**: a medical-store (pharmacy) pilot is ~mid-December 2026. It needs this API
@@ -35,11 +35,11 @@ on Railway (done) and the Flutter app reachable on an Android phone (APK built 2
   sink → `/data/logs` (7 files), `MIGRATE_ON_STARTUP=true`, `SEED_TEST_USERS=true`,
   `Swagger__Enabled=true`, `RAILWAY_RUN_UID=0`.
   `ConnectionStrings__MongoDB` = Atlas `Cluster0` as user `medconnect-railway` (readWrite@medconnect; DECISIONS #23).
-  `Gemini__ApiKey`, `Claude__ApiKey` set 2026-12-05 (DECISIONS #25): Claude ✅; Gemini key is
-  free-tier → OCR fails until billing is enabled on its AI Studio project. `CORS__AllowedOrigins__7=https://suhamai-web.vercel.app` (2026-12-05).
+  `Gemini__ApiKey` (billed project, ✅ 2026-12-11), `Claude__ApiKey` (worked 12-05, **401 invalid x-api-key
+  on 12-11** — replace; DECISIONS #25/#26). `CORS__AllowedOrigins__7=https://suhamai-web.vercel.app` (2026-12-05).
 - Verified 2026-11-29 with `deploy/railway/Smoke-Test.ps1`: /health, swagger json+UI, 5 role
   logins, upload → `/data/uploads`, proxy sha256-identical, all persisting across restarts of
-  both services. OCR leg fails (no Gemini key/billing) — expected.
+  both services. 2026-12-11: 10/10 incl. the OCR upload; full pharmacy scan verified (DECISIONS #26).
 
 ## 3. Open items, in order
 
@@ -49,9 +49,9 @@ on Railway (done) and the Flutter app reachable on an Android phone (APK built 2
    Android: `medconnect_app/build/app/outputs/flutter-apk/app-release.apk` built with
    `--dart-define=API_BASE_URL=https://api-production-042a5e68.up.railway.app/api` (RUNBOOK §7). User: sideload on the pilot phone, log in as Pharmacy.
    Next prompt: **Prompt 8** (wrap-up & baseline tag) in `prompts/PROMPTS.md`.
-4. **Gemini billing** (user): enable billing on the AI Studio project of the key now on Railway, then re-run
-   `./deploy/railway/Smoke-Test.ps1 -BaseUrl https://api-production-042a5e68.up.railway.app` (upload leg = OCR)
-   and one scan from the app. Claude is funded and verified (DECISIONS #25).
+4. ~~Gemini billing~~ ✅ 2026-12-11. **New Claude key** (user): create one in the Claude Console, set `Claude__ApiKey`
+   on the api service, then check `GET /api/v1/prescription-scans/medicine/Colicaid/enhanced?refresh=true` returns real data.
+   **Pilot pharmacy account**: its provider row needs `ProviderCode=provider-mvp` (the app's default) — DECISIONS #26.
 5. Before real pharmacy accounts: `SEED_TEST_USERS=false`; before public launch: `Swagger__Enabled=false`,
    the Phase 5 security sprint, and rotation of every burned secret (repo is public — see #22).
 
