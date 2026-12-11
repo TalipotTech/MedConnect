@@ -120,40 +120,10 @@ public class PrescriptionScanService : IPrescriptionScanService
             await _context.SaveChangesAsync();
             _logger.LogInformation("Saved OCR JSON to JsonDocs with ID {JsonDocId}", jsonDoc.Id);
 
-            // Step 6: Create provider prescription in SQL Server using stored procedure
-            // Using Dapper to call stored procedure that returns the inserted ID
-            long providerPrescriptionId;
-            using (var connection = _context.Database.GetDbConnection())
-            {
-                if (connection.State != System.Data.ConnectionState.Open)
-                    await connection.OpenAsync();
-
-                var parameters = new DynamicParameters();
-                // Don't add @Id parameter for new inserts - let identity column auto-generate
-                parameters.Add("@ConsultationId", null, DbType.Int64);
-                parameters.Add("@PatientId", patient.Id, DbType.Int64);
-                parameters.Add("@DoctorId", null, DbType.Int64);
-                parameters.Add("@DoctorName", doctorName, DbType.String);
-                parameters.Add("@PatientName", patient.FullName, DbType.String);
-                parameters.Add("@PatientPhoneNo", patientPhone, DbType.String);
-                parameters.Add("@ClinicId", null, DbType.Int64);
-                parameters.Add("@ClinicName", clinicName, DbType.String);
-                parameters.Add("@MedicineForWhom", medicineForWhom ?? "self", DbType.String);
-                parameters.Add("@MongoDocumentId", tempMongoId, DbType.String);
-                parameters.Add("@JsonDocsId", jsonDoc.Id, DbType.Int64);
-                parameters.Add("@Status", "Created", DbType.String);
-                parameters.Add("@CreatedAt", DateTime.UtcNow, DbType.DateTime2);
-                parameters.Add("@ProviderId", providerId, DbType.Int32);
-
-                providerPrescriptionId = await connection.ExecuteScalarAsync<long>(
-                    "dbo.UpsertProviderPrescriptions",
-                    parameters,
-                    commandType: CommandType.StoredProcedure
-                );
-            }
-            _logger.LogInformation("Created provider prescription with ID {PrescriptionId} using stored procedure", providerPrescriptionId);
-
-            /* Commented out: EF Core approach - replaced with stored procedure
+            // Step 6: Create the provider prescription row (EF Core, provider-neutral).
+            // Previously the SQL Server-only stored procedure dbo.UpsertProviderPrescriptions via Dapper
+            // (script kept in database/); it does not exist on Postgres. For a new row it was a plain
+            // INSERT returning the identity — exactly this. DECISIONS #26.
             var providerPrescription = new ProviderPrescription
             {
                 ConsultationId = null,
@@ -168,11 +138,13 @@ public class PrescriptionScanService : IPrescriptionScanService
                 MongoDocumentId = tempMongoId,
                 JsonDocsId = jsonDoc.Id,
                 Status = "Created",
-                CreatedAt = DateTime.UtcNow
+                CreatedAt = DateTime.UtcNow,
+                ProviderId = providerId
             };
             _context.ProviderPrescriptions.Add(providerPrescription);
             await _context.SaveChangesAsync();
-            */
+            long providerPrescriptionId = providerPrescription.Id;
+            _logger.LogInformation("Created provider prescription with ID {PrescriptionId}", providerPrescriptionId);
 
             // Step 7: Parse medicines from OCR data
             var medicines = ParseMedicinesFromOcr(ocrData);
