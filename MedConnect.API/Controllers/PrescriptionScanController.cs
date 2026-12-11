@@ -110,6 +110,44 @@ public class PrescriptionScanController : ControllerBase
     }
 
     /// <summary>
+    /// Pharmacist reviews a provider scan and saves the patient / doctor / clinic details
+    /// (pre-filled from the image) — marks the provider prescription "Saved".
+    /// </summary>
+    [HttpPut("provider-scan/{id}/details")]
+    [Authorize]
+    [ProducesResponseType(typeof(ProviderPrescriptionDetailsDto), 200)]
+    [ProducesResponseType(400)]
+    [ProducesResponseType(404)]
+    public async Task<IActionResult> SaveProviderScanDetails(string id, [FromBody] SaveProviderPrescriptionDetailsRequest request)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(request.ProviderId))
+                return BadRequest(new { message = "Provider ID is required" });
+
+            int providerIdInt;
+            if (!int.TryParse(request.ProviderId, out providerIdInt))
+            {
+                var provider = await _context.Providers.FirstOrDefaultAsync(p => p.ProviderCode == request.ProviderId);
+                if (provider == null)
+                    return BadRequest(new { message = $"Provider with code '{request.ProviderId}' not found" });
+                providerIdInt = provider.Id;
+            }
+
+            var details = await _prescriptionService.SaveProviderPrescriptionDetailsAsync(id, providerIdInt, request);
+            if (details == null)
+                return NotFound(new { message = "Prescription not found for this provider" });
+
+            return Ok(new { success = true, message = "Prescription saved", data = details });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error saving provider scan details for {Id}", id);
+            return StatusCode(500, new { message = "Failed to save prescription details" });
+        }
+    }
+
+    /// <summary>
     /// Patient scans their own prescription
     /// </summary>
     [HttpPost("patient-scan")]

@@ -31,6 +31,30 @@ public class ScannedPrescriptionResponse
     public List<MedicineDto> Medicines { get; set; } = new();
     public string Status { get; set; } = "pending";
     public DateTime CreatedAt { get; set; }
+    /// <summary>Provider scans only: what the provider_prescriptions row holds — typed values, else read from the image.</summary>
+    public ProviderPrescriptionDetailsDto? ProviderDetails { get; set; }
+}
+
+/// <summary>Patient/doctor/clinic details of a provider (pharmacy) scan, as stored in provider_prescriptions.</summary>
+public class ProviderPrescriptionDetailsDto
+{
+    public long ProviderPrescriptionId { get; set; }
+    public string? PatientPhone { get; set; }
+    public string? PatientName { get; set; }
+    public string? DoctorName { get; set; }
+    public string? ClinicName { get; set; }
+    public string MedicineForWhom { get; set; } = "self";
+    public string Status { get; set; } = "Created"; // "Created" after scan, "Saved" once the pharmacist confirms
+}
+
+/// <summary>Pharmacist confirms (and may correct) the details after reviewing a scan.</summary>
+public class SaveProviderPrescriptionDetailsRequest
+{
+    public required string ProviderId { get; set; } // numeric id or provider code, as in provider-scan
+    public string? PatientName { get; set; }
+    public string? DoctorName { get; set; }
+    public string? ClinicName { get; set; }
+    public string? MedicineForWhom { get; set; }
 }
 
 public class RefineRegionRequest

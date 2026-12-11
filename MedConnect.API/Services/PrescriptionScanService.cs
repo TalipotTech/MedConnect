@@ -23,6 +23,7 @@ public interface IPrescriptionScanService
     Task<List<ProviderPrescriptionListDto>> GetProviderPrescriptionsAsync(int providerId);
     Task<ShareScannedPrescriptionResponse> SharePrescriptionAsync(string prescriptionId, List<int> providerIds, string? notes);
     Task<bool> UpdatePrescriptionStatusAsync(string prescriptionId, int providerId, string status, string? notes);
+    Task<ProviderPrescriptionDetailsDto?> SaveProviderPrescriptionDetailsAsync(string prescriptionId, int providerId, SaveProviderPrescriptionDetailsRequest request);
     Task<ScannedPrescriptionResponse> RefinePrescriptionOcrAsync(string prescriptionId, RefineRegionRequest refineRequest);
 }
 
@@ -77,10 +78,24 @@ public class PrescriptionScanService : IPrescriptionScanService
     {
         try
         {
-            _logger.LogInformation("Processing provider scan from {ProviderId} for patient {PatientPhone}", 
+            _logger.LogInformation("Processing provider scan from {ProviderId} for patient {PatientPhone}",
                 providerId, patientPhone);
 
-            // Step 1: Check if patient exists in SQL Server, create if not
+            // Upload + OCR run first so names read from the image can fill fields the pharmacist left blank.
+            // Step 1: Upload image to storage
+            var imageUrl = await _storageService.UploadAsync(imageBytes, contentType, "prescriptions");
+
+            // Step 2: Extract data using Gemini OCR
+            var ocrData = await _ocrService.ExtractPrescriptionDataAsync(imageBytes, contentType);
+            _logger.LogInformation("OCR extraction completed, found {Count} medicines", ocrData.Medicines?.Count ?? 0);
+
+            // Typed values win; otherwise use what the OCR read (placeholders like "Unknown (illegible)" count as blank).
+            var typedPatientName = CleanName(patientName, 100);
+            var effectivePatientName = typedPatientName ?? CleanName(ocrData.PatientInfo?.Name, 100);
+            var effectiveDoctorName = CleanName(doctorName, 100) ?? CleanName(ocrData.DoctorInfo?.Name, 100);
+            var effectiveClinicName = CleanName(clinicName, 200) ?? CleanName(ocrData.DoctorInfo?.HospitalName, 200);
+
+            // Step 3: Check if patient exists, create if not
             var patient = await _patientService.FindByPhoneAsync(patientPhone);
             if (patient == null)
             {
@@ -88,7 +103,7 @@ public class PrescriptionScanService : IPrescriptionScanService
                 patient = await _patientService.CreatePatientAsync(new CreatePatientRequest
                 {
                     Phone = patientPhone,
-                    FullName = patientName ?? "Unknown",
+                    FullName = effectivePatientName ?? "Unknown",
                     DateOfBirth = null,
                     Gender = null
                 });
@@ -98,13 +113,6 @@ public class PrescriptionScanService : IPrescriptionScanService
             {
                 _logger.LogInformation("Found existing patient with ID {PatientId}", patient.Id);
             }
-
-            // Step 2: Upload image to Cloud Storage
-            var imageUrl = await _storageService.UploadAsync(imageBytes, contentType, "prescriptions");
-
-            // Step 3: Extract data using Gemini OCR
-            var ocrData = await _ocrService.ExtractPrescriptionDataAsync(imageBytes, contentType);
-            _logger.LogInformation("OCR extraction completed, found {Count} medicines", ocrData.Medicines?.Count ?? 0);
 
             // Step 4: Generate MongoDB ID
             var tempMongoId = MongoDB.Bson.ObjectId.GenerateNewId().ToString();
@@ -129,11 +137,13 @@ public class PrescriptionScanService : IPrescriptionScanService
                 ConsultationId = null,
                 PatientId = patient.Id,
                 DoctorId = null,
-                DoctorName = doctorName,
-                PatientName = patient.FullName,
+                DoctorName = effectiveDoctorName,
+                // The name on this prescription (typed, else read) — the phone's existing patient may differ
+                // (e.g. medicine for a family member); fall back to the patient record.
+                PatientName = effectivePatientName ?? patient.FullName,
                 PatientPhoneNo = patientPhone,
                 ClinicId = null,
-                ClinicName = clinicName,
+                ClinicName = effectiveClinicName,
                 MedicineForWhom = medicineForWhom ?? "self",
                 MongoDocumentId = tempMongoId,
                 JsonDocsId = jsonDoc.Id,
@@ -198,13 +208,70 @@ public class PrescriptionScanService : IPrescriptionScanService
                 }
             });
 
-            return MapToResponse(mongoDocument);
+            var response = MapToResponse(mongoDocument);
+            response.ProviderDetails = MapToDetails(providerPrescription);
+            return response;
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error processing provider scan");
             throw;
         }
+    }
+
+    public async Task<ProviderPrescriptionDetailsDto?> SaveProviderPrescriptionDetailsAsync(
+        string prescriptionId, int providerId, SaveProviderPrescriptionDetailsRequest request)
+    {
+        // prescriptionId is the Mongo id the app holds; the row must belong to the same provider.
+        var row = await _context.ProviderPrescriptions
+            .FirstOrDefaultAsync(p => p.MongoDocumentId == prescriptionId && p.ProviderId == providerId);
+        if (row == null) return null;
+
+        row.PatientName = CleanName(request.PatientName, 100) ?? row.PatientName;
+        row.DoctorName = CleanName(request.DoctorName, 100);
+        row.ClinicName = CleanName(request.ClinicName, 200);
+        if (request.MedicineForWhom is "self" or "others")
+            row.MedicineForWhom = request.MedicineForWhom;
+        row.Status = "Saved";
+        await _context.SaveChangesAsync();
+
+        // Keep the Mongo document (what the details screen shows) in step with the confirmed values.
+        var update = Builders<PrescriptionDocument>.Update
+            .Set(p => p.OcrData.PatientName, row.PatientName)
+            .Set(p => p.OcrData.DoctorName, row.DoctorName)
+            .Set(p => p.OcrData.HospitalName, row.ClinicName)
+            .Set(p => p.UpdatedAt, DateTime.UtcNow);
+        await _prescriptions.UpdateOneAsync(p => p.Id == prescriptionId, update);
+
+        _logger.LogInformation("Saved details for provider prescription {Id} (provider {ProviderId})", row.Id, providerId);
+        return MapToDetails(row);
+    }
+
+    private static ProviderPrescriptionDetailsDto MapToDetails(ProviderPrescription row) => new()
+    {
+        ProviderPrescriptionId = row.Id,
+        PatientPhone = row.PatientPhoneNo,
+        PatientName = row.PatientName,
+        DoctorName = row.DoctorName,
+        ClinicName = row.ClinicName,
+        MedicineForWhom = row.MedicineForWhom,
+        Status = row.Status
+    };
+
+    /// <summary>
+    /// Trimmed name, or null when blank or an OCR placeholder ("Unknown (Signature illegible)",
+    /// "Not detected", "N/A"…). Truncated to the column length.
+    /// </summary>
+    private static string? CleanName(string? value, int maxLength)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        var v = value.Trim();
+        var lower = v.ToLowerInvariant();
+        string[] placeholders = { "unknown", "not detected", "not available", "not mentioned", "not legible",
+                                  "illegible", "unreadable", "n/a", "na", "none", "null", "-" };
+        if (placeholders.Any(p => lower == p || lower.StartsWith(p + " ") || lower.StartsWith(p + "(")))
+            return null;
+        return v.Length > maxLength ? v[..maxLength] : v;
     }
 
     public async Task<ScannedPrescriptionResponse> ProcessPatientScanAsync(
