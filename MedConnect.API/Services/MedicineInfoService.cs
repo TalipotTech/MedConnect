@@ -26,6 +26,9 @@ public class MedicineInfoService : IMedicineInfoService
     private readonly IEnhancedMedicineCacheRepository _enhancedCacheRepository;
     private readonly IBasicMedicineCacheRepository _basicCacheRepository;
     private readonly ILogger<MedicineInfoService> _logger;
+    // Model for the basic medicine-info call: same key and fallback ClaudeAiService uses by default
+    // (Claude:Model, env Claude__Model), read here so the cache/DataSource label names the real model.
+    private readonly string _basicModelName;
 
     public MedicineInfoService(
         IClaudeAiService claudeService,
@@ -34,8 +37,10 @@ public class MedicineInfoService : IMedicineInfoService
         IMedicinePromptService promptService,
         IEnhancedMedicineCacheRepository enhancedCacheRepository,
         IBasicMedicineCacheRepository basicCacheRepository,
-        ILogger<MedicineInfoService> logger)
+        ILogger<MedicineInfoService> logger,
+        IConfiguration configuration)
     {
+        _basicModelName = configuration["Claude:Model"] ?? "claude-haiku-4-5";
         _claudeService = claudeService;
         _geminiService = geminiService;
         _modelConfigService = modelConfigService;
@@ -119,7 +124,7 @@ IMPORTANT: Output ONLY valid, complete JSON. No markdown, no code blocks, no ext
 
             // 4096, not the 1024 chat default: current Claude models answer this 7-age-group prompt
             // in ~1.2-2k tokens, and a cut-off reply is unparseable JSON (fallback "not available").
-            var jsonResponse = await _claudeService.ChatWithContextAsync("", prompt, null, maxTokens: 4096);
+            var jsonResponse = await _claudeService.ChatWithContextAsync("", prompt, null, maxTokens: 4096, model: _basicModelName);
             
             // Clean the response - remove markdown code fences if present
             var cleanedJson = CleanJsonResponse(jsonResponse);
@@ -152,7 +157,7 @@ IMPORTANT: Output ONLY valid, complete JSON. No markdown, no code blocks, no ext
                 await _basicCacheRepository.SaveOrUpdateAsync(
                     medicineName,
                     bsonDoc,
-                    "Claude-Sonnet-4"
+                    _basicModelName
                 );
                 
                 _logger.LogInformation("Cached basic medicine data for {MedicineName}", medicineName);
@@ -366,7 +371,8 @@ IMPORTANT: Output ONLY valid, complete JSON. No markdown, no code blocks, no ext
                         response.Name = medicineName;
                         response.CachedVersion = cachedData.Version;
                         response.CachedAt = cachedData.CreatedAt;
-                        response.DataSource = $"{cachedData.Source} (cached)";
+                        // ModelVersion holds the model id; entries cached before it was stored fall back to Source.
+                        response.DataSource = $"{(string.IsNullOrWhiteSpace(cachedData.ModelVersion) ? cachedData.Source : cachedData.ModelVersion)} (cached)";
                         return response;
                     }
                 }
@@ -434,7 +440,7 @@ IMPORTANT: Output ONLY valid, complete JSON. No markdown, no code blocks, no ext
                 
                 medicineInfo.CachedVersion = cachedVersion.Version;
                 medicineInfo.CachedAt = cachedVersion.CreatedAt;
-                medicineInfo.DataSource = "Claude-Sonnet-4 (fresh)";
+                medicineInfo.DataSource = $"{modelConfig.Name} (fresh)";
                 
                 _logger.LogInformation("Cached enhanced medicine data for {MedicineName} as v{Version}", 
                     medicineName, cachedVersion.Version);
