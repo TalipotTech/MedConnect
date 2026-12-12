@@ -29,6 +29,8 @@ class _PharmacyPrescriptionListScreenState extends ConsumerState<PharmacyPrescri
   DateTimeRange? _dateRange;
   String _dateLabel = 'All dates';
 
+  bool _newestFirst = true;
+
   List<ProviderPrescriptionListItem> get _visiblePrescriptions {
     final query = _searchQuery.trim().toLowerCase();
     return _prescriptions.where((p) {
@@ -36,7 +38,10 @@ class _PharmacyPrescriptionListScreenState extends ConsumerState<PharmacyPrescri
       if (query.isNotEmpty && !_matchesSearch(p, query)) return false;
       if (!_inDateRange(p.receivedAt)) return false;
       return true;
-    }).toList();
+    }).toList()
+      ..sort((a, b) => _newestFirst
+          ? b.receivedAt.compareTo(a.receivedAt)
+          : a.receivedAt.compareTo(b.receivedAt));
   }
 
   static DateTime _day(DateTime d) => DateTime(d.year, d.month, d.day);
@@ -301,6 +306,15 @@ class _PharmacyPrescriptionListScreenState extends ConsumerState<PharmacyPrescri
                   onPressed: _pickDateFilter,
                   onDeleted: _dateRange == null ? null : () => _setDateFilter(null, 'All dates'),
                   deleteButtonTooltipMessage: 'Clear date filter',
+                ),
+                ActionChip(
+                  avatar: Icon(
+                    _newestFirst ? Icons.arrow_downward : Icons.arrow_upward,
+                    size: 18,
+                  ),
+                  label: Text(_newestFirst ? 'Newest first' : 'Oldest first'),
+                  tooltip: 'Sort by scan date',
+                  onPressed: () => setState(() => _newestFirst = !_newestFirst),
                 ),
               ],
             ),
