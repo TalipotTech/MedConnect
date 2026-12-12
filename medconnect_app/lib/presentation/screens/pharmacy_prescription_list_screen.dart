@@ -22,14 +22,28 @@ class _PharmacyPrescriptionListScreenState extends ConsumerState<PharmacyPrescri
   bool _savedOnly = true;
   int? _providerId;
 
-  List<ProviderPrescriptionListItem> get _visiblePrescriptions => _savedOnly
-      ? _prescriptions.where((p) => p.status.toLowerCase() == 'saved').toList()
-      : _prescriptions;
+  final _searchController = TextEditingController();
+  String _searchQuery = '';
+
+  List<ProviderPrescriptionListItem> get _visiblePrescriptions {
+    final query = _searchQuery.trim().toLowerCase();
+    return _prescriptions.where((p) {
+      if (_savedOnly && p.status.toLowerCase() != 'saved') return false;
+      if (query.isNotEmpty && !p.patientName.toLowerCase().contains(query)) return false;
+      return true;
+    }).toList();
+  }
 
   @override
   void initState() {
     super.initState();
     _loadPrescriptions();
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
   }
 
   Future<void> _loadPrescriptions() async {
@@ -125,6 +139,31 @@ class _PharmacyPrescriptionListScreenState extends ConsumerState<PharmacyPrescri
             
             const SizedBox(height: 12),
 
+            // Search by patient name
+            TextField(
+              controller: _searchController,
+              onChanged: (value) => setState(() => _searchQuery = value),
+              textCapitalization: TextCapitalization.words,
+              decoration: InputDecoration(
+                hintText: 'Search by patient name',
+                prefixIcon: const Icon(Icons.search),
+                suffixIcon: _searchQuery.isEmpty
+                    ? null
+                    : IconButton(
+                        icon: const Icon(Icons.clear),
+                        tooltip: 'Clear search',
+                        onPressed: () {
+                          _searchController.clear();
+                          setState(() => _searchQuery = '');
+                        },
+                      ),
+                border: const OutlineInputBorder(),
+                isDense: true,
+              ),
+            ),
+
+            const SizedBox(height: 12),
+
             // Saved / All filter
             Wrap(
               spacing: 8,
@@ -190,16 +229,21 @@ class _PharmacyPrescriptionListScreenState extends ConsumerState<PharmacyPrescri
                       Icon(Icons.info_outline, size: 64, color: Colors.blue[300]),
                       const SizedBox(height: 16),
                       Text(
-                        _savedOnly && _prescriptions.isNotEmpty
-                            ? 'No Saved Prescriptions'
-                            : 'No Prescriptions Yet',
+                        _searchQuery.trim().isNotEmpty
+                            ? 'No Matching Patients'
+                            : _savedOnly && _prescriptions.isNotEmpty
+                                ? 'No Saved Prescriptions'
+                                : 'No Prescriptions Yet',
                         style: Theme.of(context).textTheme.titleLarge,
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        _savedOnly
-                            ? 'Scan a prescription and tap Save to see it here'
-                            : 'Scan a prescription to see it appear here',
+                        _searchQuery.trim().isNotEmpty
+                            ? 'No patient name contains "${_searchQuery.trim()}"'
+                                '${_savedOnly ? ' in saved prescriptions. Try All scans.' : '.'}'
+                            : _savedOnly
+                                ? 'Scan a prescription and tap Save to see it here'
+                                : 'Scan a prescription to see it appear here',
                         style: TextStyle(color: Colors.grey[600]),
                         textAlign: TextAlign.center,
                       ),
