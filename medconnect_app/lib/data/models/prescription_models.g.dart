@@ -228,6 +228,8 @@ ProviderPrescriptionListItem _$ProviderPrescriptionListItemFromJson(
       id: json['id'] as String,
       patientName: json['patientName'] as String,
       patientPhone: json['patientPhone'] as String?,
+      doctorName: json['doctorName'] as String?,
+      clinicName: json['clinicName'] as String?,
       prescriptionDate: json['prescriptionDate'] == null
           ? null
           : DateTime.parse(json['prescriptionDate'] as String),
@@ -242,6 +244,8 @@ Map<String, dynamic> _$ProviderPrescriptionListItemToJson(
       'id': instance.id,
       'patientName': instance.patientName,
       'patientPhone': instance.patientPhone,
+      'doctorName': instance.doctorName,
+      'clinicName': instance.clinicName,
       'prescriptionDate': instance.prescriptionDate?.toIso8601String(),
       'medicineCount': instance.medicineCount,
       'status': instance.status,

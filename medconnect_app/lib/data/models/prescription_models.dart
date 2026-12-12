@@ -284,6 +284,8 @@ class ProviderPrescriptionListItem {
   final String id;
   final String patientName;
   final String? patientPhone;
+  final String? doctorName;
+  final String? clinicName;
   final DateTime? prescriptionDate;
   final int medicineCount;
   final String status;
@@ -293,6 +295,8 @@ class ProviderPrescriptionListItem {
     required this.id,
     required this.patientName,
     this.patientPhone,
+    this.doctorName,
+    this.clinicName,
     this.prescriptionDate,
     required this.medicineCount,
     required this.status,

@@ -18,6 +18,11 @@ class _PharmacyPrescriptionListScreenState extends ConsumerState<PharmacyPrescri
   List<ProviderPrescriptionListItem> _prescriptions = [];
   bool _isLoading = true;
   String? _error;
+  bool _savedOnly = true;
+
+  List<ProviderPrescriptionListItem> get _visiblePrescriptions => _savedOnly
+      ? _prescriptions.where((p) => p.status.toLowerCase() == 'saved').toList()
+      : _prescriptions;
 
   @override
   void initState() {
@@ -33,7 +38,14 @@ class _PharmacyPrescriptionListScreenState extends ConsumerState<PharmacyPrescri
 
     try {
       final authState = ref.read(authProvider);
-      final profileId = authState?.user?.profileId;
+      var profileId = authState?.user?.profileId;
+
+      // After an app restart or page reload the in-memory auth state is
+      // empty while the stored token is still valid, so ask the API.
+      if (profileId == null) {
+        final user = await ref.read(authRepositoryProvider).getCurrentUser();
+        profileId = user.profileId;
+      }
 
       if (profileId == null) {
         throw Exception('User profile not found. Please login again.');
@@ -87,12 +99,12 @@ class _PharmacyPrescriptionListScreenState extends ConsumerState<PharmacyPrescri
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Scanned Prescriptions',
+                        _savedOnly ? 'Saved Prescriptions' : 'Scanned Prescriptions',
                         style: Theme.of(context).textTheme.headlineSmall,
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        '${_prescriptions.length} prescriptions found',
+                        '${_visiblePrescriptions.length} prescriptions found',
                         style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                               color: Colors.grey[600],
                             ),
@@ -108,7 +120,26 @@ class _PharmacyPrescriptionListScreenState extends ConsumerState<PharmacyPrescri
               ],
             ),
             
-            const SizedBox(height: 24),
+            const SizedBox(height: 12),
+
+            // Saved / All filter
+            Wrap(
+              spacing: 8,
+              children: [
+                ChoiceChip(
+                  label: const Text('Saved'),
+                  selected: _savedOnly,
+                  onSelected: (_) => setState(() => _savedOnly = true),
+                ),
+                ChoiceChip(
+                  label: const Text('All scans'),
+                  selected: !_savedOnly,
+                  onSelected: (_) => setState(() => _savedOnly = false),
+                ),
+              ],
+            ),
+
+            const SizedBox(height: 16),
 
             // Content
             if (_isLoading)
@@ -147,7 +178,7 @@ class _PharmacyPrescriptionListScreenState extends ConsumerState<PharmacyPrescri
                   ),
                 ),
               )
-            else if (_prescriptions.isEmpty)
+            else if (_visiblePrescriptions.isEmpty)
               Card(
                 child: Padding(
                   padding: const EdgeInsets.all(32.0),
@@ -156,12 +187,16 @@ class _PharmacyPrescriptionListScreenState extends ConsumerState<PharmacyPrescri
                       Icon(Icons.info_outline, size: 64, color: Colors.blue[300]),
                       const SizedBox(height: 16),
                       Text(
-                        'No Prescriptions Yet',
+                        _savedOnly && _prescriptions.isNotEmpty
+                            ? 'No Saved Prescriptions'
+                            : 'No Prescriptions Yet',
                         style: Theme.of(context).textTheme.titleLarge,
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        'Scan a prescription to see it appear here',
+                        _savedOnly
+                            ? 'Scan a prescription and tap Save to see it here'
+                            : 'Scan a prescription to see it appear here',
                         style: TextStyle(color: Colors.grey[600]),
                         textAlign: TextAlign.center,
                       ),
@@ -179,11 +214,14 @@ class _PharmacyPrescriptionListScreenState extends ConsumerState<PharmacyPrescri
               ListView.builder(
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
-                itemCount: _prescriptions.length,
+                itemCount: _visiblePrescriptions.length,
                 itemBuilder: (context, index) {
-                  final prescription = _prescriptions[index];
+                  final prescription = _visiblePrescriptions[index];
                   final medicineCount = prescription.medicineCount;
                   final patientName = prescription.patientName;
+                  final doctorName = prescription.doctorName?.trim() ?? '';
+                  final clinicName = prescription.clinicName?.trim() ?? '';
+                  final isSaved = prescription.status.toLowerCase() == 'saved';
                   
                   return Card(
                     margin: const EdgeInsets.only(bottom: 12),
@@ -195,12 +233,24 @@ class _PharmacyPrescriptionListScreenState extends ConsumerState<PharmacyPrescri
                           color: Theme.of(context).primaryColor,
                         ),
                       ),
-                      title: Text('Prescription #${prescription.id}'),
+                      title: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              patientName,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          _buildStatusChip(isSaved),
+                        ],
+                      ),
                       subtitle: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           const SizedBox(height: 4),
-                          Text('Patient: $patientName'),
+                          Text('Doctor: ${doctorName.isEmpty ? '-' : doctorName}'),
+                          Text('Clinic: ${clinicName.isEmpty ? '-' : clinicName}'),
                           Text('Medicines: $medicineCount'),
                           Text(
                             'Scanned: ${_formatDateTime(prescription.receivedAt)}',
@@ -231,6 +281,25 @@ class _PharmacyPrescriptionListScreenState extends ConsumerState<PharmacyPrescri
     );
   }
 
+  Widget _buildStatusChip(bool isSaved) {
+    final color = isSaved ? Colors.green : Colors.orange;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.12),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Text(
+        isSaved ? 'Saved' : 'Not saved',
+        style: TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w600,
+          color: isSaved ? Colors.green[800] : Colors.orange[800],
+        ),
+      ),
+    );
+  }
+
   String _formatDate(String date) {
     try {
       final DateTime parsedDate = DateTime.parse(date);
@@ -240,7 +309,9 @@ class _PharmacyPrescriptionListScreenState extends ConsumerState<PharmacyPrescri
     }
   }
 
-  String _formatDateTime(DateTime dateTime) {
+  String _formatDateTime(DateTime value) {
+    // The API sends UTC; show the phone's local time.
+    final dateTime = value.toLocal();
     return '${dateTime.day}/${dateTime.month}/${dateTime.year} ${dateTime.hour}:${dateTime.minute.toString().padLeft(2, '0')}';
   }
 }
