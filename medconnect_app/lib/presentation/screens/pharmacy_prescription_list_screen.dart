@@ -29,9 +29,23 @@ class _PharmacyPrescriptionListScreenState extends ConsumerState<PharmacyPrescri
     final query = _searchQuery.trim().toLowerCase();
     return _prescriptions.where((p) {
       if (_savedOnly && p.status.toLowerCase() != 'saved') return false;
-      if (query.isNotEmpty && !p.patientName.toLowerCase().contains(query)) return false;
+      if (query.isNotEmpty && !_matchesSearch(p, query)) return false;
       return true;
     }).toList();
+  }
+
+  /// Patient name contains the text, or the patient phone contains the digits
+  /// typed (spaces, dashes and a leading +91 are ignored).
+  bool _matchesSearch(ProviderPrescriptionListItem p, String query) {
+    if (p.patientName.toLowerCase().contains(query)) return true;
+
+    var digits = query.replaceAll(RegExp(r'\D'), '');
+    if (digits.isEmpty) return false;
+    if (digits.length > 10 && digits.startsWith('91')) {
+      digits = digits.substring(2);
+    }
+    final phone = (p.patientPhone ?? '').replaceAll(RegExp(r'\D'), '');
+    return phone.contains(digits);
   }
 
   @override
@@ -145,7 +159,7 @@ class _PharmacyPrescriptionListScreenState extends ConsumerState<PharmacyPrescri
               onChanged: (value) => setState(() => _searchQuery = value),
               textCapitalization: TextCapitalization.words,
               decoration: InputDecoration(
-                hintText: 'Search by patient name',
+                hintText: 'Search name or phone',
                 prefixIcon: const Icon(Icons.search),
                 suffixIcon: _searchQuery.isEmpty
                     ? null
@@ -239,7 +253,7 @@ class _PharmacyPrescriptionListScreenState extends ConsumerState<PharmacyPrescri
                       const SizedBox(height: 8),
                       Text(
                         _searchQuery.trim().isNotEmpty
-                            ? 'No patient name contains "${_searchQuery.trim()}"'
+                            ? 'No patient name or phone contains "${_searchQuery.trim()}"'
                                 '${_savedOnly ? ' in saved prescriptions. Try All scans.' : '.'}'
                             : _savedOnly
                                 ? 'Scan a prescription and tap Save to see it here'
