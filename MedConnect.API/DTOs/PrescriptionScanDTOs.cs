@@ -256,6 +256,8 @@ public class ProviderPrescriptionListDto
     public long? SqlPrescriptionId { get; set; } // SQL Server prescription ID
     public string PatientName { get; set; } = string.Empty;
     public string? PatientPhone { get; set; }
+    public string? DoctorName { get; set; }
+    public string? ClinicName { get; set; }
     public string? PrescriptionDate { get; set; }
     public int MedicineCount { get; set; }
     public string Status { get; set; } = "pending";
