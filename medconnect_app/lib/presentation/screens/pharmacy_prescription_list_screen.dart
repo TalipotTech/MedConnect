@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../data/models/prescription_models.dart';
 import '../../data/repositories/prescription_repository.dart';
 import '../../core/providers/auth_provider.dart';
+import '../../core/network/api_client.dart';
 import '../widgets/app_layout.dart';
 import '../widgets/breadcrumbs.dart';
 
@@ -19,6 +20,7 @@ class _PharmacyPrescriptionListScreenState extends ConsumerState<PharmacyPrescri
   bool _isLoading = true;
   String? _error;
   bool _savedOnly = true;
+  int? _providerId;
 
   List<ProviderPrescriptionListItem> get _visiblePrescriptions => _savedOnly
       ? _prescriptions.where((p) => p.status.toLowerCase() == 'saved').toList()
@@ -51,6 +53,7 @@ class _PharmacyPrescriptionListScreenState extends ConsumerState<PharmacyPrescri
         throw Exception('User profile not found. Please login again.');
       }
 
+      _providerId = profileId;
       print('[Prescription List] Loading prescriptions for provider ID: $profileId');
 
       final repository = ref.read(prescriptionRepositoryProvider);
@@ -267,6 +270,20 @@ class _PharmacyPrescriptionListScreenState extends ConsumerState<PharmacyPrescri
                                 color: Colors.grey[600],
                               ),
                             ),
+                          if (!isSaved)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 8),
+                              child: OutlinedButton.icon(
+                                onPressed: () => _showSaveSheet(prescription),
+                                icon: const Icon(Icons.save_outlined, size: 18),
+                                label: const Text('Review & Save'),
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: Colors.green[700],
+                                  side: BorderSide(color: Colors.green[400]!),
+                                  visualDensity: VisualDensity.compact,
+                                ),
+                              ),
+                            ),
                         ],
                       ),
                       trailing: const Icon(Icons.arrow_forward_ios, size: 16),
@@ -279,6 +296,162 @@ class _PharmacyPrescriptionListScreenState extends ConsumerState<PharmacyPrescri
         ),
       ),
     );
+  }
+
+  /// Lets the pharmacy confirm a scan that was never saved: same fields and
+  /// endpoint as the review step on the scan screen.
+  Future<void> _showSaveSheet(ProviderPrescriptionListItem prescription) async {
+    final providerId = _providerId;
+    if (providerId == null) return;
+
+    String initial(String? value) {
+      final v = value?.trim() ?? '';
+      return v.toLowerCase() == 'unknown' ? '' : v;
+    }
+
+    final patientController = TextEditingController(text: initial(prescription.patientName));
+    final doctorController = TextEditingController(text: initial(prescription.doctorName));
+    final clinicController = TextEditingController(text: initial(prescription.clinicName));
+    var isSaving = false;
+
+    final saved = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (sheetContext, setSheetState) {
+          Future<void> save() async {
+            setSheetState(() => isSaving = true);
+            try {
+              final response = await ApiClient().put(
+                '/v1/prescription-scans/provider-scan/${prescription.id}/details',
+                data: {
+                  'providerId': providerId.toString(),
+                  'patientName': patientController.text.trim(),
+                  'doctorName': doctorController.text.trim(),
+                  'clinicName': clinicController.text.trim(),
+                },
+              );
+              if (response.statusCode != 200) {
+                throw Exception('Failed to save: ${response.data}');
+              }
+              if (sheetContext.mounted) Navigator.of(sheetContext).pop(true);
+            } catch (e) {
+              setSheetState(() => isSaving = false);
+              if (mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text('Failed to save prescription: $e'),
+                    backgroundColor: Colors.red,
+                  ),
+                );
+              }
+            }
+          }
+
+          InputDecoration field(String label, IconData icon) => InputDecoration(
+                labelText: label,
+                prefixIcon: Icon(icon),
+                border: const OutlineInputBorder(),
+              );
+
+          return Padding(
+            padding: EdgeInsets.only(
+              left: 16,
+              right: 16,
+              top: 16,
+              bottom: MediaQuery.of(sheetContext).viewInsets.bottom + 16,
+            ),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'Check details and save',
+                    style: Theme.of(sheetContext).textTheme.titleLarge,
+                  ),
+                  if (prescription.patientPhone != null) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      'Patient phone: ${prescription.patientPhone}',
+                      style: TextStyle(color: Colors.grey[600]),
+                    ),
+                  ],
+                  const SizedBox(height: 16),
+                  TextField(
+                    controller: patientController,
+                    enabled: !isSaving,
+                    textCapitalization: TextCapitalization.words,
+                    decoration: field('Patient Name', Icons.person),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: doctorController,
+                    enabled: !isSaving,
+                    textCapitalization: TextCapitalization.words,
+                    decoration: field('Doctor Name', Icons.medical_services),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: clinicController,
+                    enabled: !isSaving,
+                    textCapitalization: TextCapitalization.words,
+                    decoration: field('Clinic / Hospital', Icons.local_hospital),
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: isSaving ? null : () => Navigator.of(sheetContext).pop(false),
+                          child: const Text('Cancel'),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: ElevatedButton.icon(
+                          onPressed: isSaving ? null : save,
+                          icon: isSaving
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                )
+                              : const Icon(Icons.save),
+                          label: const Text('Save'),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: Colors.green,
+                            foregroundColor: Colors.white,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+
+    // The sheet is still animating closed when the future completes; free the
+    // controllers once it is gone.
+    Future.delayed(const Duration(milliseconds: 500), () {
+      patientController.dispose();
+      doctorController.dispose();
+      clinicController.dispose();
+    });
+
+    if (saved == true && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Prescription saved'),
+          backgroundColor: Colors.green,
+        ),
+      );
+      await _loadPrescriptions();
+    }
   }
 
   Widget _buildStatusChip(bool isSaved) {
