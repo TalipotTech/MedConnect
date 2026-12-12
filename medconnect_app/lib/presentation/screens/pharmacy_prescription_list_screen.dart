@@ -6,6 +6,7 @@ import '../../data/repositories/prescription_repository.dart';
 import '../../core/providers/auth_provider.dart';
 import '../../core/network/api_client.dart';
 import '../../core/services/prescription_excel_export.dart';
+import '../../core/services/prescription_pdf_export.dart';
 import '../widgets/app_layout.dart';
 import '../widgets/breadcrumbs.dart';
 
@@ -251,17 +252,38 @@ class _PharmacyPrescriptionListScreenState extends ConsumerState<PharmacyPrescri
                     ],
                   ),
                 ),
-                IconButton(
-                  icon: _exporting
-                      ? const SizedBox(
+                _exporting
+                    ? const Padding(
+                        padding: EdgeInsets.all(12),
+                        child: SizedBox(
                           width: 20,
                           height: 20,
                           child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.file_download_outlined),
-                  onPressed: _exporting ? null : _exportToExcel,
-                  tooltip: 'Export to Excel',
-                ),
+                        ),
+                      )
+                    : PopupMenuButton<String>(
+                        icon: const Icon(Icons.file_download_outlined),
+                        tooltip: 'Export',
+                        onSelected: _export,
+                        itemBuilder: (context) => const [
+                          PopupMenuItem(
+                            value: 'excel',
+                            child: ListTile(
+                              leading: Icon(Icons.table_chart_outlined, color: Colors.green),
+                              title: Text('Export to Excel'),
+                              contentPadding: EdgeInsets.zero,
+                            ),
+                          ),
+                          PopupMenuItem(
+                            value: 'pdf',
+                            child: ListTile(
+                              leading: Icon(Icons.picture_as_pdf_outlined, color: Colors.red),
+                              title: Text('Export to PDF'),
+                              contentPadding: EdgeInsets.zero,
+                            ),
+                          ),
+                        ],
+                      ),
                 IconButton(
                   icon: const Icon(Icons.refresh),
                   onPressed: _loadPrescriptions,
@@ -649,7 +671,19 @@ class _PharmacyPrescriptionListScreenState extends ConsumerState<PharmacyPrescri
   }
 
   /// Exports exactly what the list shows now (search, Saved/All, date filter, sort).
-  Future<void> _exportToExcel() async {
+  /// Plain-words description of the current filters, printed at the top of the PDF.
+  String _filterSummary() {
+    final parts = <String>[
+      _savedOnly ? 'Saved only' : 'All scans',
+      _dateRange == null ? 'All dates' : _dateLabel,
+    ];
+    final q = _searchQuery.trim();
+    if (q.isNotEmpty) parts.add('Search: "$q"');
+    parts.add(_newestFirst ? 'Newest first' : 'Oldest first');
+    return parts.join(' - ');
+  }
+
+  Future<void> _export(String format) async {
     final items = _visiblePrescriptions;
     final messenger = ScaffoldMessenger.of(context);
     if (items.isEmpty) {
@@ -660,7 +694,9 @@ class _PharmacyPrescriptionListScreenState extends ConsumerState<PharmacyPrescri
     }
     setState(() => _exporting = true);
     try {
-      final fileName = await exportPrescriptionsToExcel(items);
+      final fileName = format == 'pdf'
+          ? await exportPrescriptionsToPdf(items, filterSummary: _filterSummary())
+          : await exportPrescriptionsToExcel(items);
       messenger.showSnackBar(
         SnackBar(content: Text('Exported ${items.length} prescriptions to $fileName')),
       );
