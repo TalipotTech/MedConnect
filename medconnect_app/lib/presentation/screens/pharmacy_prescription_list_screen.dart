@@ -5,6 +5,7 @@ import '../../data/models/prescription_models.dart';
 import '../../data/repositories/prescription_repository.dart';
 import '../../core/providers/auth_provider.dart';
 import '../../core/network/api_client.dart';
+import '../../core/services/prescription_excel_export.dart';
 import '../widgets/app_layout.dart';
 import '../widgets/breadcrumbs.dart';
 
@@ -18,6 +19,7 @@ class PharmacyPrescriptionListScreen extends ConsumerStatefulWidget {
 class _PharmacyPrescriptionListScreenState extends ConsumerState<PharmacyPrescriptionListScreen> {
   List<ProviderPrescriptionListItem> _prescriptions = [];
   bool _isLoading = true;
+  bool _exporting = false;
   String? _error;
   bool _savedOnly = true;
   int? _providerId;
@@ -248,6 +250,17 @@ class _PharmacyPrescriptionListScreenState extends ConsumerState<PharmacyPrescri
                       ),
                     ],
                   ),
+                ),
+                IconButton(
+                  icon: _exporting
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.file_download_outlined),
+                  onPressed: _exporting ? null : _exportToExcel,
+                  tooltip: 'Export to Excel',
                 ),
                 IconButton(
                   icon: const Icon(Icons.refresh),
@@ -632,6 +645,31 @@ class _PharmacyPrescriptionListScreenState extends ConsumerState<PharmacyPrescri
         ),
       );
       await _loadPrescriptions();
+    }
+  }
+
+  /// Exports exactly what the list shows now (search, Saved/All, date filter, sort).
+  Future<void> _exportToExcel() async {
+    final items = _visiblePrescriptions;
+    final messenger = ScaffoldMessenger.of(context);
+    if (items.isEmpty) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Nothing to export. Change the search or filters.')),
+      );
+      return;
+    }
+    setState(() => _exporting = true);
+    try {
+      final fileName = await exportPrescriptionsToExcel(items);
+      messenger.showSnackBar(
+        SnackBar(content: Text('Exported ${items.length} prescriptions to $fileName')),
+      );
+    } catch (e) {
+      messenger.showSnackBar(
+        SnackBar(content: Text('Export failed: $e'), backgroundColor: Colors.red),
+      );
+    } finally {
+      if (mounted) setState(() => _exporting = false);
     }
   }
 
