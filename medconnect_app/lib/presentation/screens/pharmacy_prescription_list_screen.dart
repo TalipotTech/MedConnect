@@ -25,13 +25,113 @@ class _PharmacyPrescriptionListScreenState extends ConsumerState<PharmacyPrescri
   final _searchController = TextEditingController();
   String _searchQuery = '';
 
+  // Scan-date filter, by calendar day in the phone's local time (inclusive).
+  DateTimeRange? _dateRange;
+  String _dateLabel = 'All dates';
+
   List<ProviderPrescriptionListItem> get _visiblePrescriptions {
     final query = _searchQuery.trim().toLowerCase();
     return _prescriptions.where((p) {
       if (_savedOnly && p.status.toLowerCase() != 'saved') return false;
       if (query.isNotEmpty && !_matchesSearch(p, query)) return false;
+      if (!_inDateRange(p.receivedAt)) return false;
       return true;
     }).toList();
+  }
+
+  static DateTime _day(DateTime d) => DateTime(d.year, d.month, d.day);
+
+  bool _inDateRange(DateTime scannedAt) {
+    final range = _dateRange;
+    if (range == null) return true;
+    final day = _day(scannedAt.toLocal());
+    return !day.isBefore(range.start) && !day.isAfter(range.end);
+  }
+
+  void _setDateFilter(DateTimeRange? range, String label) {
+    setState(() {
+      _dateRange = range == null
+          ? null
+          : DateTimeRange(start: _day(range.start), end: _day(range.end));
+      _dateLabel = label;
+    });
+  }
+
+  String _shortDate(DateTime d) => '${d.day}/${d.month}/${d.year}';
+
+  Future<void> _pickDateFilter() async {
+    final today = _day(DateTime.now());
+    DateTimeRange lastDays(int n) =>
+        DateTimeRange(start: today.subtract(Duration(days: n - 1)), end: today);
+
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      builder: (sheetContext) {
+        Widget option(String value, String label, IconData icon) => ListTile(
+              leading: Icon(icon),
+              title: Text(label),
+              trailing: _dateLabel == label ? const Icon(Icons.check, color: Colors.green) : null,
+              onTap: () => Navigator.of(sheetContext).pop(value),
+            );
+        return SafeArea(
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const ListTile(
+                  title: Text('Filter by scan date', style: TextStyle(fontWeight: FontWeight.bold)),
+                ),
+                option('all', 'All dates', Icons.all_inclusive),
+                option('today', 'Today', Icons.today),
+                option('yesterday', 'Yesterday', Icons.history),
+                option('7', 'Last 7 days', Icons.date_range),
+                option('30', 'Last 30 days', Icons.calendar_month),
+                option('custom', 'Pick dates...', Icons.edit_calendar),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+
+    switch (choice) {
+      case 'all':
+        _setDateFilter(null, 'All dates');
+      case 'today':
+        _setDateFilter(DateTimeRange(start: today, end: today), 'Today');
+      case 'yesterday':
+        final y = today.subtract(const Duration(days: 1));
+        _setDateFilter(DateTimeRange(start: y, end: y), 'Yesterday');
+      case '7':
+        _setDateFilter(lastDays(7), 'Last 7 days');
+      case '30':
+        _setDateFilter(lastDays(30), 'Last 30 days');
+      case 'custom':
+        if (!mounted) return;
+        final picked = await showDateRangePicker(
+          context: context,
+          firstDate: DateTime(2024),
+          lastDate: today,
+          initialDateRange: _dateRange,
+          helpText: 'Scan date',
+        );
+        if (picked != null) {
+          final label = _day(picked.start) == _day(picked.end)
+              ? _shortDate(picked.start)
+              : '${_shortDate(picked.start)} - ${_shortDate(picked.end)}';
+          _setDateFilter(picked, label);
+        }
+    }
+  }
+
+  String _noMatchMessage() {
+    final query = _searchQuery.trim();
+    final what = [
+      if (query.isNotEmpty) 'matching "$query"',
+      if (_dateRange != null) 'scanned ${_dateLabel.toLowerCase().startsWith('last') || _dateLabel == 'Today' || _dateLabel == 'Yesterday' ? _dateLabel.toLowerCase() : 'on $_dateLabel'}',
+    ].join(' and ');
+    return 'No ${_savedOnly ? 'saved ' : ''}prescriptions $what.'
+        '${_savedOnly ? ' Try All scans.' : ''}';
   }
 
   /// Patient, doctor or clinic name contains the text, or the patient phone
@@ -193,6 +293,15 @@ class _PharmacyPrescriptionListScreenState extends ConsumerState<PharmacyPrescri
                   selected: !_savedOnly,
                   onSelected: (_) => setState(() => _savedOnly = false),
                 ),
+                InputChip(
+                  avatar: const Icon(Icons.calendar_today, size: 18),
+                  label: Text(_dateLabel),
+                  selected: _dateRange != null,
+                  showCheckmark: false,
+                  onPressed: _pickDateFilter,
+                  onDeleted: _dateRange == null ? null : () => _setDateFilter(null, 'All dates'),
+                  deleteButtonTooltipMessage: 'Clear date filter',
+                ),
               ],
             ),
 
@@ -244,7 +353,7 @@ class _PharmacyPrescriptionListScreenState extends ConsumerState<PharmacyPrescri
                       Icon(Icons.info_outline, size: 64, color: Colors.blue[300]),
                       const SizedBox(height: 16),
                       Text(
-                        _searchQuery.trim().isNotEmpty
+                        _searchQuery.trim().isNotEmpty || _dateRange != null
                             ? 'No Matching Prescriptions'
                             : _savedOnly && _prescriptions.isNotEmpty
                                 ? 'No Saved Prescriptions'
@@ -253,9 +362,8 @@ class _PharmacyPrescriptionListScreenState extends ConsumerState<PharmacyPrescri
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        _searchQuery.trim().isNotEmpty
-                            ? 'No patient, phone, doctor or clinic contains "${_searchQuery.trim()}"'
-                                '${_savedOnly ? ' in saved prescriptions. Try All scans.' : '.'}'
+                        _searchQuery.trim().isNotEmpty || _dateRange != null
+                            ? _noMatchMessage()
                             : _savedOnly
                                 ? 'Scan a prescription and tap Save to see it here'
                                 : 'Scan a prescription to see it appear here',
