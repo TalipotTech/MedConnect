@@ -46,7 +46,7 @@ class PatientListScreen extends ConsumerWidget {
                   ),
                 ),
                 ElevatedButton.icon(
-                  onPressed: () => context.go('/patient/create'),
+                  onPressed: () => context.push('/patient/create'),
                   icon: const Icon(Icons.add),
                   label: const Text('New Patient'),
                 ),
@@ -73,7 +73,7 @@ class PatientListScreen extends ConsumerWidget {
                   const Text('No patients found'),
                   const SizedBox(height: 16),
                   ElevatedButton.icon(
-                    onPressed: () => context.go('/patient/create'),
+                    onPressed: () => context.push('/patient/create'),
                     icon: const Icon(Icons.add),
                     label: const Text('Create New Patient'),
                   ),
@@ -134,7 +134,7 @@ class PatientListScreen extends ConsumerWidget {
               title: const Text('New Consultation'),
               onTap: () {
                 Navigator.pop(context);
-                context.go('/consultation/capture/${patient.id}');
+                context.push('/consultation/capture/${patient.id}');
               },
             ),
             ListTile(

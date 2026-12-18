@@ -54,7 +54,7 @@ class SelectPatientScreen extends ConsumerWidget {
                   },
                 ),
                 ElevatedButton.icon(
-                  onPressed: () => context.go('/patient/create'),
+                  onPressed: () => context.push('/patient/create'),
                   icon: const Icon(Icons.add),
                   label: const Text('New Patient'),
                 ),
@@ -74,7 +74,7 @@ class SelectPatientScreen extends ConsumerWidget {
                   const Text('No patients found'),
                   const SizedBox(height: 16),
                   ElevatedButton.icon(
-                    onPressed: () => context.go('/patient/create'),
+                    onPressed: () => context.push('/patient/create'),
                     icon: const Icon(Icons.add),
                     label: const Text('Create New Patient'),
                   ),
@@ -153,7 +153,7 @@ class SelectPatientScreen extends ConsumerWidget {
         break;
       case 'doctor-scan':
         // Navigate to doctor prescription scan screen (Gemini 2.5 OCR)
-        context.go('/doctor-prescription-scan/${patient.id}');
+        context.push('/doctor-prescription-scan/${patient.id}');
         break;
       case 'labresult':
         Navigator.push(
@@ -169,10 +169,10 @@ class SelectPatientScreen extends ConsumerWidget {
       case 'ai-diagnosis':
         // For AI diagnosis, we need to create a consultation first
         // For now, navigate with patientId and let the screen handle consultation creation
-        context.go('/consultation/enhanced-capture/${patient.id}/0?create=true');
+        context.push('/consultation/enhanced-capture/${patient.id}/0?create=true');
         break;
       default:
-        context.go('/consultation/capture/${patient.id}');
+        context.push('/consultation/capture/${patient.id}');
         break;
     }
   }

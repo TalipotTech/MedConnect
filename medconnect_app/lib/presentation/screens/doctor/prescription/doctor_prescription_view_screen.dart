@@ -459,7 +459,7 @@ class _DoctorPrescriptionViewScreenState
                 medicine: medicine,
                 onTap: () {
                   // Navigate to enhanced medicine detail
-                  context.go('/enhanced-medicine-detail', extra: {
+                  context.push('/enhanced-medicine-detail', extra: {
                     'medicineName': medicine.name,
                     'patientAge': prescription.ocrData.patientAge != null
                         ? int.tryParse(prescription.ocrData.patientAge!)

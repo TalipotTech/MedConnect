@@ -14,6 +14,13 @@ class _DoctorDashboardScreenState extends State<DoctorDashboardScreen> {
   final AuthRepository _authRepository = AuthRepository();
   UserModel? _currentUser;
   bool _isLoading = true;
+  final TextEditingController _patientPhoneController = TextEditingController();
+
+  @override
+  void dispose() {
+    _patientPhoneController.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -121,6 +128,10 @@ class _DoctorDashboardScreenState extends State<DoctorDashboardScreen> {
                 ),
               ),
             ),
+            const SizedBox(height: 16),
+
+            // Find a patient by phone → patient dashboard
+            _buildPatientSearch(context),
             const SizedBox(height: 24),
             
             // Quick Actions
@@ -144,7 +155,7 @@ class _DoctorDashboardScreenState extends State<DoctorDashboardScreen> {
                   title: 'New Patient',
                   subtitle: 'Register new patient',
                   color: Colors.blue,
-                  onTap: () => context.go('/patient/create'),
+                  onTap: () => context.push('/patient/create'),
                 ),
                 _buildActionCard(
                   context,
@@ -152,7 +163,7 @@ class _DoctorDashboardScreenState extends State<DoctorDashboardScreen> {
                   title: 'New Consultation',
                   subtitle: 'Capture & upload',
                   color: Colors.green,
-                  onTap: () => context.go('/patient/select'),
+                  onTap: () => context.push('/patient/select'),
                 ),
                 _buildActionCard(
                   context,
@@ -160,7 +171,7 @@ class _DoctorDashboardScreenState extends State<DoctorDashboardScreen> {
                   title: 'AI Diagnosis',
                   subtitle: 'Multi-image + AI',
                   color: Colors.deepPurple,
-                  onTap: () => context.go('/patient/select?action=ai-diagnosis'),
+                  onTap: () => context.push('/patient/select?action=ai-diagnosis'),
                 ),
                 _buildActionCard(
                   context,
@@ -168,7 +179,7 @@ class _DoctorDashboardScreenState extends State<DoctorDashboardScreen> {
                   title: 'My Patients',
                   subtitle: 'View all patients',
                   color: Colors.orange,
-                  onTap: () => context.go('/patients'),
+                  onTap: () => context.push('/patients'),
                 ),
                 _buildActionCard(
                   context,
@@ -176,7 +187,7 @@ class _DoctorDashboardScreenState extends State<DoctorDashboardScreen> {
                   title: 'Prescriptions',
                   subtitle: 'Scan & manage',
                   color: Colors.teal,
-                  onTap: () => context.go('/patient/select?action=prescription'),
+                  onTap: () => context.push('/patient/select?action=prescription'),
                 ),
                 _buildActionCard(
                   context,
@@ -184,7 +195,7 @@ class _DoctorDashboardScreenState extends State<DoctorDashboardScreen> {
                   title: 'Scan Rx (Enhanced)',
                   subtitle: 'Gemini 2.5 OCR',
                   color: Colors.indigo,
-                  onTap: () => context.go('/patient/select?action=doctor-scan'),
+                  onTap: () => context.push('/patient/select?action=doctor-scan'),
                 ),
                 _buildActionCard(
                   context,
@@ -192,7 +203,7 @@ class _DoctorDashboardScreenState extends State<DoctorDashboardScreen> {
                   title: 'Lab Results',
                   subtitle: 'Upload & view',
                   color: Colors.deepPurple,
-                  onTap: () => context.go('/patient/select?action=labresult'),
+                  onTap: () => context.push('/patient/select?action=labresult'),
                 ),
                 _buildActionCard(
                   context,
@@ -200,7 +211,7 @@ class _DoctorDashboardScreenState extends State<DoctorDashboardScreen> {
                   title: 'History',
                   subtitle: 'View consultations',
                   color: Colors.purple,
-                  onTap: () => context.go('/patients'),
+                  onTap: () => context.push('/patients'),
                 ),
                 _buildActionCard(
                   context,
@@ -208,7 +219,7 @@ class _DoctorDashboardScreenState extends State<DoctorDashboardScreen> {
                   title: 'My Prescriptions',
                   subtitle: 'Patient self-scan',
                   color: Colors.green,
-                  onTap: () => context.go('/prescription/patient-scan'),
+                  onTap: () => context.push('/prescription/patient-scan'),
                 ),
                 _buildActionCard(
                   context,
@@ -216,7 +227,7 @@ class _DoctorDashboardScreenState extends State<DoctorDashboardScreen> {
                   title: 'Medicine Info',
                   subtitle: 'Drug information',
                   color: Colors.blue,
-                  onTap: () => context.go('/prescription/medicine-info/Paracetamol'),
+                  onTap: () => context.push('/prescription/medicine-info/Paracetamol'),
                 ),
                 _buildActionCard(
                   context,
@@ -224,7 +235,7 @@ class _DoctorDashboardScreenState extends State<DoctorDashboardScreen> {
                   title: 'Ask AI',
                   subtitle: 'Medicine chatbot',
                   color: Colors.pink,
-                  onTap: () => context.go('/prescription/chat'),
+                  onTap: () => context.push('/prescription/chat'),
                 ),
               ],
             ),
@@ -259,6 +270,62 @@ class _DoctorDashboardScreenState extends State<DoctorDashboardScreen> {
                   ),
                 ),
               ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPatientSearch(BuildContext context) {
+    void search() {
+      final phone = _patientPhoneController.text.replaceAll(RegExp(r'\D'), '');
+      if (phone.length < 10) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Enter a 10-digit phone number')),
+        );
+        return;
+      }
+      FocusScope.of(context).unfocus();
+      context.push('/doctor/patient-lookup', extra: phone);
+    }
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Find patient', style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _patientPhoneController,
+                    keyboardType: TextInputType.phone,
+                    textInputAction: TextInputAction.search,
+                    onSubmitted: (_) => search(),
+                    decoration: const InputDecoration(
+                      hintText: 'Patient phone number',
+                      prefixIcon: Icon(Icons.phone),
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                IconButton.filled(
+                  onPressed: search,
+                  icon: const Icon(Icons.search),
+                  tooltip: 'Search',
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'See prescriptions, vitals and records from every facility.',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Colors.grey[700]),
             ),
           ],
         ),

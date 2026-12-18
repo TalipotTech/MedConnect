@@ -665,7 +665,7 @@ class _DoctorPrescriptionScanScreenState
                           // Navigate to scanned prescription view
                           final prescriptionId = _scanResult!['mongoDocumentId'] ?? _scanResult!['id']?.toString();
                           if (prescriptionId != null) {
-                            context.go('/doctor-prescription-view/$prescriptionId');
+                            context.pushReplacement('/doctor-prescription-view/$prescriptionId');
                           }
                         },
                         icon: const Icon(Icons.visibility),
