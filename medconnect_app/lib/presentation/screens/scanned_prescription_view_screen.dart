@@ -693,7 +693,15 @@ class _ScannedPrescriptionViewScreenState
                           if (prescription.consultationDate != null)
                             _InfoRow('Date:', prescription.consultationDate!),
                         ],
-                        
+
+                        // Vitals written on the prescription (e.g. "BP-140/90")
+                        if (prescription.ocrData.vitals?.entries.isNotEmpty ?? false) ...[
+                          const _SectionHeader('Vitals'),
+                          ...prescription.ocrData.vitals!.entries
+                              .map((e) => _InfoRow('${e.key}:', e.value)),
+                          const SizedBox(height: 12),
+                        ],
+
                         // Diagnosis Section
                         if (prescription.ocrData.diagnosisList != null && 
                             prescription.ocrData.diagnosisList!.isNotEmpty) ...[

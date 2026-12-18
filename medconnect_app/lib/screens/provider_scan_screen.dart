@@ -5,6 +5,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:go_router/go_router.dart';
 import 'dart:convert';
 import '../core/network/api_client.dart';
+import '../data/models/prescription_models.dart';
 
 class ProviderScanScreen extends StatefulWidget {
   final String providerId;
@@ -44,6 +45,14 @@ class _ProviderScanScreenState extends State<ProviderScanScreen> {
   String _medicineForWhom = 'self'; // Default value
 
   bool get _isScanned => _scanResult != null;
+
+  /// Vitals read from the prescription, e.g. "BP 140/90 mmHg", or null when none were written.
+  String? get _scanVitals {
+    final raw = (_scanResult?['ocrData'] as Map?)?['vitals'];
+    if (raw is! Map) return null;
+    final entries = PrescriptionVitals.fromJson(Map<String, dynamic>.from(raw)).entries;
+    return entries.isEmpty ? null : entries.map((e) => '${e.key} ${e.value}').join(' · ');
+  }
 
   @override
   void dispose() {
@@ -470,6 +479,7 @@ class _ProviderScanScreenState extends State<ProviderScanScreen> {
                         _buildReviewField(_reviewDoctorNameController, 'Doctor Name', Icons.medical_services),
                         _buildReviewField(_reviewClinicNameController, 'Clinic / Hospital', Icons.local_hospital),
                         _buildResultItem('Patient Phone', _patientPhoneController.text),
+                        if (_scanVitals != null) _buildResultItem('Vitals', _scanVitals!),
                         _buildResultItem('Medicines', '${(_scanResult!['medicines'] as List).length} detected'),
                         const SizedBox(height: 12),
                         OutlinedButton.icon(

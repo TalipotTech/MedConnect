@@ -77,6 +77,9 @@ OcrDataResponse _$OcrDataResponseFromJson(Map<String, dynamic> json) =>
       patientInfo: json['patient_info'] == null
           ? null
           : PatientInfo.fromJson(json['patient_info'] as Map<String, dynamic>),
+      vitals: json['vitals'] == null
+          ? null
+          : PrescriptionVitals.fromJson(json['vitals'] as Map<String, dynamic>),
       diagnosisList: (json['diagnosis_list'] as List<dynamic>?)
           ?.map((e) => e as String)
           .toList(),
@@ -104,6 +107,7 @@ Map<String, dynamic> _$OcrDataResponseToJson(OcrDataResponse instance) =>
       'document_type': instance.documentType,
       'doctor_info': instance.doctorInfo,
       'patient_info': instance.patientInfo,
+      'vitals': instance.vitals,
       'diagnosis_list': instance.diagnosisList,
       'lab_tests_requested': instance.labTestsRequested,
       'confidence_notes': instance.confidenceNotes,
@@ -126,6 +130,24 @@ Map<String, dynamic> _$DoctorInfoToJson(DoctorInfo instance) =>
       'hospital_name': instance.hospitalName,
       'department': instance.department,
       'signature_legible': instance.signatureLegible,
+    };
+
+PrescriptionVitals _$PrescriptionVitalsFromJson(Map<String, dynamic> json) =>
+    PrescriptionVitals(
+      bloodPressure: json['blood_pressure'] as String?,
+      pulse: json['pulse'] as String?,
+      temperature: json['temperature'] as String?,
+      weight: json['weight'] as String?,
+      spo2: json['spo2'] as String?,
+    );
+
+Map<String, dynamic> _$PrescriptionVitalsToJson(PrescriptionVitals instance) =>
+    <String, dynamic>{
+      'blood_pressure': instance.bloodPressure,
+      'pulse': instance.pulse,
+      'temperature': instance.temperature,
+      'weight': instance.weight,
+      'spo2': instance.spo2,
     };
 
 PatientInfo _$PatientInfoFromJson(Map<String, dynamic> json) => PatientInfo(

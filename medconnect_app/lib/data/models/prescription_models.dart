@@ -105,6 +105,9 @@ class OcrDataResponse {
   @JsonKey(name: 'patient_info')
   final PatientInfo? patientInfo;
   
+  @JsonKey(name: 'vitals')
+  final PrescriptionVitals? vitals;
+  
   @JsonKey(name: 'diagnosis_list')
   final List<String>? diagnosisList;
   
@@ -137,6 +140,7 @@ class OcrDataResponse {
     this.documentType,
     this.doctorInfo,
     this.patientInfo,
+    this.vitals,
     this.diagnosisList,
     this.labTestsRequested,
     this.confidenceNotes,
@@ -170,6 +174,38 @@ class DoctorInfo {
   factory DoctorInfo.fromJson(Map<String, dynamic> json) =>
       _$DoctorInfoFromJson(json);
   Map<String, dynamic> toJson() => _$DoctorInfoToJson(this);
+}
+
+/// Vitals written on the prescription (e.g. "BP-140/90"), as plain values without units.
+@JsonSerializable()
+class PrescriptionVitals {
+  @JsonKey(name: 'blood_pressure')
+  final String? bloodPressure;
+  final String? pulse;
+  final String? temperature;
+  final String? weight;
+  final String? spo2;
+
+  PrescriptionVitals({
+    this.bloodPressure,
+    this.pulse,
+    this.temperature,
+    this.weight,
+    this.spo2,
+  });
+
+  /// Display rows (label, value) for the vitals that were read.
+  List<MapEntry<String, String>> get entries => [
+        if (bloodPressure != null) MapEntry('BP', '$bloodPressure mmHg'),
+        if (pulse != null) MapEntry('Pulse', '$pulse /min'),
+        if (temperature != null) MapEntry('Temperature', temperature!),
+        if (weight != null) MapEntry('Weight', '$weight kg'),
+        if (spo2 != null) MapEntry('SpO2', '$spo2 %'),
+      ];
+
+  factory PrescriptionVitals.fromJson(Map<String, dynamic> json) =>
+      _$PrescriptionVitalsFromJson(json);
+  Map<String, dynamic> toJson() => _$PrescriptionVitalsToJson(this);
 }
 
 @JsonSerializable()
