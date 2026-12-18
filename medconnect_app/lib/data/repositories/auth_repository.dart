@@ -63,8 +63,11 @@ class AuthRepository {
 
   Future<void> logout() async {
     try {
-      // Try to call the logout API endpoint
-      await _apiClient.post(ApiConstants.logout);
+      // Try to call the logout API endpoint (bounded, so a slow/offline
+      // network can't hold the user on a protected screen)
+      await _apiClient
+          .post(ApiConstants.logout)
+          .timeout(const Duration(seconds: 5));
     } catch (e) {
       // If API endpoint doesn't exist (404) or any other error, 
       // we still want to clear local tokens
@@ -74,6 +77,9 @@ class AuthRepository {
       await _apiClient.clearAuthTokens();
     }
   }
+
+  /// Clears stored tokens without calling the API (e.g. the session was rejected).
+  Future<void> clearLocalSession() => _apiClient.clearAuthTokens();
 
   Future<bool> isLoggedIn() async {
     final token = await _apiClient.getAccessToken();

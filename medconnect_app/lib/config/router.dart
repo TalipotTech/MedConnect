@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../presentation/screens/splash_screen.dart';
@@ -25,6 +26,7 @@ import '../screens/patient_scan_screen.dart';
 import '../screens/medicine_info_screen.dart';
 import '../screens/medicine_chat_screen.dart';
 import '../data/repositories/auth_repository.dart';
+import '../core/providers/auth_provider.dart';
 import '../presentation/screens/prescription_scan_screen.dart';
 import '../core/services/navigation_observer.dart';
 import '../core/services/app_logger.dart';
@@ -32,9 +34,24 @@ import '../core/services/app_logger.dart';
 final routerProvider = Provider<GoRouter>((ref) {
   final authRepository = AuthRepository();
   final logger = AppLogger();
-  
+
+  // Re-run the redirect when the session settles (login, logout, or a stored
+  // token restored/rejected via /auth/profile), so a rejected session on a
+  // protected screen lands on /login. Listening also starts the restore at launch.
+  final authRefresh = ValueNotifier<int>(0);
+  ref.listen<AuthState>(authStateProvider, (prev, next) {
+    if (next.isLoading) return;
+    if (prev == null ||
+        prev.isLoading ||
+        prev.isAuthenticated != next.isAuthenticated) {
+      authRefresh.value++;
+    }
+  });
+  ref.onDispose(authRefresh.dispose);
+
   return GoRouter(
     initialLocation: '/',
+    refreshListenable: authRefresh,
     observers: [appNavigationObserver],
     debugLogDiagnostics: true,
     errorBuilder: (context, state) {
@@ -61,8 +78,14 @@ final routerProvider = Provider<GoRouter>((ref) {
       
       // If logged in and going to splash or login, redirect to role-based dashboard
       if (isLoggedIn && (isGoingToSplash || isGoingToLogin)) {
-        final user = await authRepository.getCurrentUser();
-        final role = user?.role?.toLowerCase() ?? '';
+        // Restore the user from the stored token (GET /auth/profile). Null means
+        // the session was rejected (401 after refresh) or the API is unreachable:
+        // show the login screen instead of a dashboard.
+        final user = await ref.read(authStateProvider.notifier).restoreSession();
+        if (user == null) {
+          return isGoingToLogin ? null : '/login';
+        }
+        final role = user.role.toLowerCase();
         
         // Route based on user role
         switch (role) {
@@ -71,6 +94,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           case 'doctor':
             return '/doctor-dashboard';
           case 'pharmacy':
+          case 'pharmacist':
             return '/pharmacy-dashboard';
           case 'lab':
             return '/lab-dashboard';

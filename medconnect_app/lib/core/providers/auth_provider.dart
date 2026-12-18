@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/models/user_model.dart';
 import '../../data/repositories/auth_repository.dart';
@@ -50,13 +51,45 @@ class AuthState {
 class AuthNotifier extends StateNotifier<AuthState> {
   final AuthRepository _authRepository;
 
+  Future<UserModel?>? _restoring;
+
   AuthNotifier(this._authRepository) : super(AuthState()) {
-    _checkAuthStatus();
+    restoreSession();
   }
 
-  Future<void> _checkAuthStatus() async {
-    // Check if token exists in storage
-    state = state.copyWith(isAuthenticated: false);
+  /// Restores the signed-in user from a stored token via GET /auth/profile
+  /// (the token survives an app restart / browser reload, the state does not).
+  /// Returns the user, or null when signed out. A 401 (after the ApiClient's
+  /// refresh attempt) clears the stored tokens; other failures (offline) keep them.
+  Future<UserModel?> restoreSession() {
+    if (state.isAuthenticated && state.user != null) {
+      return Future.value(state.user);
+    }
+    return _restoring ??= _restore().whenComplete(() => _restoring = null);
+  }
+
+  Future<UserModel?> _restore() async {
+    if (!await _authRepository.isLoggedIn()) {
+      if (state.isAuthenticated) state = AuthState();
+      return null;
+    }
+    state = state.copyWith(isLoading: true, error: null);
+    try {
+      final user = await _authRepository.getCurrentUser();
+      state = AuthState(isAuthenticated: true, user: user);
+      return user;
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 401) {
+        await _authRepository.clearLocalSession();
+        state = AuthState();
+      } else {
+        state = state.copyWith(isLoading: false);
+      }
+      return null;
+    } catch (_) {
+      state = state.copyWith(isLoading: false);
+      return null;
+    }
   }
 
   Future<bool> login(String phone, String password) async {
