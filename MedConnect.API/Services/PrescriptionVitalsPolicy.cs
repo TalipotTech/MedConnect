@@ -5,8 +5,8 @@ namespace MedConnect.API.Services;
 
 /// <summary>
 /// Decides who receives the vitals (BP, pulse, …) read from a prescription.
-/// Roles in <c>Prescriptions:VitalsVisibleToRoles</c> (default: Admin, Doctor) always see them;
-/// a Patient sees them only on their own prescriptions. Everyone else (Pharmacy, Lab,
+/// Roles in <c>Prescriptions:VitalsVisibleToRoles</c> (default: Admin, Doctor, Lab) always see them;
+/// a Patient sees them only on their own prescriptions. Everyone else (Pharmacy,
 /// DeliveryAgent, anonymous callers) gets the prescription without vitals. Applied in the API,
 /// not the app, so the data never reaches a client that may not show it.
 /// </summary>
@@ -18,7 +18,7 @@ public interface IPrescriptionVitalsPolicy
 
 public class PrescriptionVitalsPolicy : IPrescriptionVitalsPolicy
 {
-    private static readonly string[] DefaultRoles = { "Admin", "Doctor" };
+    private static readonly string[] DefaultRoles = { "Admin", "Doctor", "Lab" };
     private readonly string[] _rolesWithAccess;
 
     public PrescriptionVitalsPolicy(IConfiguration configuration)
