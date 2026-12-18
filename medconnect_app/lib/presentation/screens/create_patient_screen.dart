@@ -43,19 +43,41 @@ class _CreatePatientScreenState extends ConsumerState<CreatePatientScreen> {
     super.initState();
     final args = widget.args;
     if (args == null) return;
-    _phoneController.text = args.phone;
+    final existing = args.existing;
     final s = args.suggestion;
-    if (s == null) return;
-    _nameController.text = s.fullName ?? '';
-    if (_genders.contains(s.gender)) _selectedGender = s.gender;
-    final dob = DateTime.tryParse(s.estimatedDateOfBirth ?? '');
-    if (dob != null) {
-      _selectedDate = dob;
-      _dobController.text = s.estimatedDateOfBirth!;
-      _dobHint = 'Estimated from age ${s.age} on ${s.ageOnDate ?? 'the scan'}. Please check.';
+    _phoneController.text = existing?.phone ?? args.phone;
+
+    // Registered details win; scan-read details fill the gaps.
+    var usedScan = false;
+    if (existing != null && !isPlaceholderName(existing.fullName)) {
+      _nameController.text = existing.fullName!;
+    } else if (s?.fullName != null) {
+      _nameController.text = s!.fullName!;
+      usedScan = true;
     }
-    _prefillSource = s.source;
+    if (_genders.contains(existing?.gender)) {
+      _selectedGender = existing!.gender;
+    } else if (_genders.contains(s?.gender)) {
+      _selectedGender = s!.gender;
+      usedScan = true;
+    }
+    final existingDob = DateTime.tryParse(existing?.dateOfBirth ?? '');
+    final scanDob = DateTime.tryParse(s?.estimatedDateOfBirth ?? '');
+    if (existingDob != null) {
+      _selectedDate = existingDob;
+      _dobController.text = existing!.dateOfBirth!;
+    } else if (scanDob != null) {
+      _selectedDate = scanDob;
+      _dobController.text = s!.estimatedDateOfBirth!;
+      _dobHint = 'Estimated from age ${s.age} on ${s.ageOnDate ?? 'the scan'}. Please check.';
+      usedScan = true;
+    }
+    if (_bloodGroups.contains(existing?.bloodGroup)) _selectedBloodGroup = existing!.bloodGroup;
+    _emergencyContactController.text = existing?.emergencyContact ?? '';
+    if (usedScan) _prefillSource = s?.source;
   }
+
+  bool get _isEdit => widget.args?.existing != null;
 
   @override
   void dispose() {
@@ -99,6 +121,11 @@ class _CreatePatientScreenState extends ConsumerState<CreatePatientScreen> {
           : null,
     );
 
+    if (_isEdit) {
+      await _saveExisting(request);
+      return;
+    }
+
     try {
       final patient = await ref.read(patientRepositoryProvider).createPatient(request);
       ref.read(patientListProvider.notifier).loadPatients();
@@ -129,6 +156,49 @@ class _CreatePatientScreenState extends ConsumerState<CreatePatientScreen> {
         if (data is Map && data['errors'] is Map) {
           message = (data['errors'] as Map).values.expand((v) => v is List ? v : [v]).join('\n');
         } else if (data is Map && data['error'] != null) {
+          message = data['error'].toString();
+        }
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(message), backgroundColor: Colors.red),
+      );
+    }
+  }
+
+  /// Edit mode: update the registered patient with the form's values.
+  Future<void> _saveExisting(PatientCreateRequest request) async {
+    final existing = widget.args!.existing!;
+    try {
+      final updated = await ref.read(patientRepositoryProvider).updatePatient(existing.id, {
+        if (request.fullName != null) 'fullName': request.fullName,
+        if (request.dateOfBirth != null) 'dateOfBirth': request.dateOfBirth,
+        if (request.gender != null) 'gender': request.gender,
+        if (request.bloodGroup != null) 'bloodGroup': request.bloodGroup,
+        if (request.emergencyContact != null) 'emergencyContact': request.emergencyContact,
+      });
+      ref.read(patientListProvider.notifier).loadPatients();
+      if (!mounted) return;
+      setState(() => _isLoading = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Patient ${updated.patientCode ?? updated.id} saved'),
+          backgroundColor: Colors.green,
+        ),
+      );
+      if (context.canPop()) {
+        context.pop(updated);
+      } else {
+        context.go('/doctor/patient-lookup', extra: updated.phone);
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isLoading = false);
+      String message = 'Failed to save patient. Please try again.';
+      if (e is DioException && e.response?.data is Map) {
+        final data = e.response!.data as Map;
+        if (data['errors'] is Map) {
+          message = (data['errors'] as Map).values.expand((v) => v is List ? v : [v]).join('\n');
+        } else if (data['error'] != null) {
           message = data['error'].toString();
         }
       }
@@ -172,15 +242,15 @@ class _CreatePatientScreenState extends ConsumerState<CreatePatientScreen> {
   @override
   Widget build(BuildContext context) {
     return AppLayout(
-      breadcrumbs: const [
-        BreadcrumbItem(
+      breadcrumbs: [
+        const BreadcrumbItem(
           label: 'Dashboard',
           route: '/dashboard',
           icon: Icons.dashboard,
         ),
         BreadcrumbItem(
-          label: 'New Patient',
-          icon: Icons.person_add,
+          label: _isEdit ? 'Edit Patient' : 'New Patient',
+          icon: _isEdit ? Icons.edit : Icons.person_add,
         ),
       ],
       child: SingleChildScrollView(
@@ -212,6 +282,7 @@ class _CreatePatientScreenState extends ConsumerState<CreatePatientScreen> {
               // Phone Number (Required)
               TextFormField(
                 controller: _phoneController,
+                readOnly: _isEdit,
                 keyboardType: TextInputType.phone,
                 decoration: const InputDecoration(
                   labelText: 'Phone Number *',
@@ -338,9 +409,9 @@ class _CreatePatientScreenState extends ConsumerState<CreatePatientScreen> {
                           valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
                         ),
                       )
-                    : const Text(
-                        'CREATE PATIENT',
-                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                    : Text(
+                        _isEdit ? 'SAVE PATIENT' : 'CREATE PATIENT',
+                        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                       ),
               ),
             ],

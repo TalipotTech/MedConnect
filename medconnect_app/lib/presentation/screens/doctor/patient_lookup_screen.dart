@@ -14,7 +14,16 @@ class CreatePatientArgs {
   final String phone;
   final PatientSuggestion? suggestion;
 
-  const CreatePatientArgs({required this.phone, this.suggestion});
+  /// When set, the form edits this registered patient instead of creating one.
+  final PatientModel? existing;
+
+  const CreatePatientArgs({required this.phone, this.suggestion, this.existing});
+}
+
+/// True for names that mean "not recorded" ("Unknown", blank…).
+bool isPlaceholderName(String? name) {
+  final n = name?.trim().toLowerCase() ?? '';
+  return n.isEmpty || n == 'unknown' || n == 'n/a' || n == 'na' || n == 'patient';
 }
 
 /// Doctor's patient dashboard: search by phone, then see the registered patient (with patient
@@ -68,6 +77,14 @@ class _PatientLookupScreenState extends ConsumerState<PatientLookupScreen> {
       extra: CreatePatientArgs(phone: result.phone, suggestion: result.suggested),
     );
     if (created != null && mounted) _search();
+  }
+
+  Future<void> _editPatient(PatientLookupResult result) async {
+    final updated = await context.push<PatientModel>(
+      '/patient/create',
+      extra: CreatePatientArgs(phone: result.phone, suggestion: result.suggested, existing: result.patient),
+    );
+    if (updated != null && mounted) _search();
   }
 
   static String _formatDate(DateTime t) => '${t.day}/${t.month}/${t.year}';
@@ -150,7 +167,7 @@ class _PatientLookupScreenState extends ConsumerState<PatientLookupScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        result.patient != null ? _buildPatientCard(result.patient!) : _buildNotRegisteredCard(result),
+        result.patient != null ? _buildPatientCard(result) : _buildNotRegisteredCard(result),
         if (result.latestVitals != null) _buildVitalsCard(result.latestVitals!),
         _sectionTitle('Prescriptions', result.prescriptions.length, Icons.receipt_long),
         if (result.prescriptions.isEmpty)
@@ -187,7 +204,11 @@ class _PatientLookupScreenState extends ConsumerState<PatientLookupScreen> {
     );
   }
 
-  Widget _buildPatientCard(PatientModel patient) {
+  Widget _buildPatientCard(PatientLookupResult result) {
+    final patient = result.patient!;
+    final s = result.suggested;
+    final missing = isPlaceholderName(patient.fullName) || patient.gender == null || patient.dateOfBirth == null;
+    final canFillFromScans = missing && s != null;
     final details = [
       if (patient.age != null) '${patient.age} years',
       if (patient.gender != null) patient.gender!,
@@ -210,7 +231,7 @@ class _PatientLookupScreenState extends ConsumerState<PatientLookupScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(patient.fullName ?? 'Name not recorded',
+                      Text(isPlaceholderName(patient.fullName) ? 'Name not recorded' : patient.fullName!,
                           style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
                       Text(patient.phone, style: TextStyle(color: Colors.grey[700])),
                     ],
@@ -228,11 +249,41 @@ class _PatientLookupScreenState extends ConsumerState<PatientLookupScreen> {
                 for (final d in details) ScanInfoChip(d, icon: Icons.info_outline),
               ],
             ),
+            if (canFillFromScans) ...[
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: Colors.blue.shade50,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  'Some details are missing. Scans show: ${[
+                    s.fullName,
+                    if (s.age != null) '${s.age} years',
+                    s.gender,
+                  ].whereType<String>().join(', ')}',
+                  style: const TextStyle(fontSize: 13),
+                ),
+              ),
+            ],
             const SizedBox(height: 8),
             Wrap(
               spacing: 8,
               runSpacing: 4,
               children: [
+                if (canFillFromScans)
+                  FilledButton.icon(
+                    onPressed: () => _editPatient(result),
+                    icon: const Icon(Icons.auto_fix_high, size: 18),
+                    label: const Text('Update from scans'),
+                  )
+                else
+                  OutlinedButton.icon(
+                    onPressed: () => _editPatient(result),
+                    icon: const Icon(Icons.edit, size: 18),
+                    label: const Text('Edit details'),
+                  ),
                 FilledButton.icon(
                   onPressed: () => context.push('/consultation/capture/${patient.id}'),
                   icon: const Icon(Icons.camera_alt, size: 18),
