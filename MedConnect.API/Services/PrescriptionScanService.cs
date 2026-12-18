@@ -235,13 +235,26 @@ public class PrescriptionScanService : IPrescriptionScanService
         row.Status = "Saved";
         await _context.SaveChangesAsync();
 
-        // Keep the Mongo document (what the details screen shows) in step with the confirmed values.
-        var update = Builders<PrescriptionDocument>.Update
-            .Set(p => p.OcrData.PatientName, row.PatientName)
-            .Set(p => p.OcrData.DoctorName, row.DoctorName)
-            .Set(p => p.OcrData.HospitalName, row.ClinicName)
-            .Set(p => p.UpdatedAt, DateTime.UtcNow);
-        await _prescriptions.UpdateOneAsync(p => p.Id == prescriptionId, update);
+        // Keep the Mongo document (what the details screen shows) in step with the confirmed values:
+        // the flat fields and the nested patient_info / doctor_info the details screen reads.
+        var document = await _prescriptions.Find(p => p.Id == prescriptionId).FirstOrDefaultAsync();
+        if (document != null)
+        {
+            var patientInfo = document.OcrData.PatientInfo ?? new PatientInfoDocument();
+            patientInfo.Name = row.PatientName;
+            var doctorInfo = document.OcrData.DoctorInfo ?? new DoctorInfoDocument();
+            doctorInfo.Name = row.DoctorName;
+            doctorInfo.HospitalName = row.ClinicName;
+
+            var update = Builders<PrescriptionDocument>.Update
+                .Set(p => p.OcrData.PatientName, row.PatientName)
+                .Set(p => p.OcrData.DoctorName, row.DoctorName)
+                .Set(p => p.OcrData.HospitalName, row.ClinicName)
+                .Set(p => p.OcrData.PatientInfo, patientInfo)
+                .Set(p => p.OcrData.DoctorInfo, doctorInfo)
+                .Set(p => p.UpdatedAt, DateTime.UtcNow);
+            await _prescriptions.UpdateOneAsync(p => p.Id == prescriptionId, update);
+        }
 
         _logger.LogInformation("Saved details for provider prescription {Id} (provider {ProviderId})", row.Id, providerId);
         return MapToDetails(row);
@@ -352,7 +365,43 @@ public class PrescriptionScanService : IPrescriptionScanService
     public async Task<ScannedPrescriptionResponse> GetPrescriptionByIdAsync(string id)
     {
         var prescription = await _prescriptions.Find(p => p.Id == id).FirstOrDefaultAsync();
-        return prescription != null ? MapToResponse(prescription) : null!;
+        if (prescription == null) return null!;
+
+        var response = MapToResponse(prescription);
+        if (prescription.ScanType == "provider")
+        {
+            // The provider_prescriptions row holds what the pharmacist confirmed; scans saved before
+            // the Mongo document was kept fully in step still carry the OCR names there.
+            var row = await _context.ProviderPrescriptions.AsNoTracking()
+                .FirstOrDefaultAsync(p => p.MongoDocumentId == id);
+            if (row != null)
+            {
+                response.ProviderDetails = MapToDetails(row);
+                ApplyConfirmedNames(response.OcrData, row);
+            }
+        }
+        return response;
+    }
+
+    /// <summary>Shows the pharmacist-confirmed patient/doctor/clinic names over the OCR reading.</summary>
+    private static void ApplyConfirmedNames(OcrDataDto ocr, ProviderPrescription row)
+    {
+        if (row.Status != "Saved") return;
+        if (!string.IsNullOrWhiteSpace(row.PatientName))
+        {
+            ocr.PatientName = row.PatientName;
+            (ocr.PatientInfo ??= new DTOs.PatientInfoDto()).Name = row.PatientName;
+        }
+        if (!string.IsNullOrWhiteSpace(row.DoctorName))
+        {
+            ocr.DoctorName = row.DoctorName;
+            (ocr.DoctorInfo ??= new DTOs.DoctorInfoDto()).Name = row.DoctorName;
+        }
+        if (!string.IsNullOrWhiteSpace(row.ClinicName))
+        {
+            ocr.HospitalName = row.ClinicName;
+            (ocr.DoctorInfo ??= new DTOs.DoctorInfoDto()).HospitalName = row.ClinicName;
+        }
     }
 
     public async Task<ScannedPrescriptionResponse> GetPrescriptionBySqlIdAsync(long prescriptionId)
