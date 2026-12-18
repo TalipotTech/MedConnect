@@ -104,6 +104,9 @@ public class OcrDataDocument
     [BsonElement("patient_info")]
     public PatientInfoDocument? PatientInfo { get; set; }
     
+    [BsonElement("vitals")]
+    public PrescriptionVitalsDocument? Vitals { get; set; }
+    
     [BsonElement("diagnosis_list")]
     public List<string>? DiagnosisList { get; set; }
     
@@ -139,6 +142,25 @@ public class DoctorInfoDocument
     
     [BsonElement("signature_legible")]
     public bool? SignatureLegible { get; set; }
+}
+
+/// <summary>Vitals written on the prescription (e.g. "BP-140/90"), as plain values without units.</summary>
+public class PrescriptionVitalsDocument
+{
+    [BsonElement("blood_pressure")]
+    public string? BloodPressure { get; set; }
+
+    [BsonElement("pulse")]
+    public string? Pulse { get; set; }
+
+    [BsonElement("temperature")]
+    public string? Temperature { get; set; }
+
+    [BsonElement("weight")]
+    public string? Weight { get; set; }
+
+    [BsonElement("spo2")]
+    public string? SpO2 { get; set; }
 }
 
 public class PatientInfoDocument

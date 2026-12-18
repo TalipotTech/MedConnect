@@ -758,6 +758,21 @@ public class PrescriptionScanService : IPrescriptionScanService
         {
             doc.LabTestsRequested = new List<string>(ocrData.LabTestsRequested);
         }
+
+        // Vitals jotted on the prescription (e.g. "BP-140/90"); kept only when at least one was read
+        if (ocrData.Vitals is VitalsDto vitals)
+        {
+            var v = new PrescriptionVitalsDocument
+            {
+                BloodPressure = CleanName(vitals.BloodPressure, 30),
+                Pulse = CleanName(vitals.Pulse, 30),
+                Temperature = CleanName(vitals.Temperature, 30),
+                Weight = CleanName(vitals.Weight, 30),
+                SpO2 = CleanName(vitals.SpO2, 30)
+            };
+            if (v.BloodPressure != null || v.Pulse != null || v.Temperature != null || v.Weight != null || v.SpO2 != null)
+                doc.Vitals = v;
+        }
         
         return doc;
     }
@@ -794,6 +809,14 @@ public class PrescriptionScanService : IPrescriptionScanService
                     Age = prescription.OcrData.PatientInfo.Age,
                     Gender = prescription.OcrData.PatientInfo.Gender,
                     DateOfVisit = prescription.OcrData.PatientInfo.DateOfVisit
+                } : null,
+                Vitals = prescription.OcrData.Vitals != null ? new PrescriptionVitalsDto
+                {
+                    BloodPressure = prescription.OcrData.Vitals.BloodPressure,
+                    Pulse = prescription.OcrData.Vitals.Pulse,
+                    Temperature = prescription.OcrData.Vitals.Temperature,
+                    Weight = prescription.OcrData.Vitals.Weight,
+                    SpO2 = prescription.OcrData.Vitals.SpO2
                 } : null,
                 DiagnosisList = prescription.OcrData.DiagnosisList,
                 LabTestsRequested = prescription.OcrData.LabTestsRequested,

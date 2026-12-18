@@ -110,6 +110,9 @@ public class PrescriptionExtractedData
     [JsonPropertyName("patient_info")]
     public PatientInfoDto? PatientInfo { get; set; }
     
+    [JsonPropertyName("vitals")]
+    public VitalsDto? Vitals { get; set; }
+    
     [JsonPropertyName("diagnosis")]
     public List<string> Diagnosis { get; set; } = new();
     
@@ -365,6 +368,9 @@ public class GeminiOcrService : IGeminiOcrService
             1. DOCUMENT ANALYSIS:
                - Identify hospital/clinic letterhead, department, doctor information
                - Extract patient demographics (name, age, gender) from top section
+               - Extract vitals the doctor jotted anywhere on the page, often in a margin or
+                 corner: "BP-140/90", "Bp 130/80", "P 82", "PR 78", "T 99F", "SpO2 98%", "Wt 64kg".
+                 Put them in "vitals" as plain values without units (BP as "140/90"); null if not written
                - Detect consultation date (usually bottom right or top right)
                - Recognize continuation sheets and page numbers
             
@@ -461,6 +467,13 @@ public class GeminiOcrService : IGeminiOcrService
                 "age": "61",
                 "gender": "F",
                 "date_of_visit": "2024-01-21"
+              },
+              "vitals": {
+                "blood_pressure": "130/80",
+                "pulse": "78",
+                "temperature": null,
+                "weight": "64",
+                "spo2": null
               },
               "diagnosis": ["Lower back pain", "Radiculopathy"],
               "medicines": [

@@ -91,6 +91,9 @@ public class OcrDataDto
     [JsonPropertyName("patient_info")]
     public PatientInfoDto? PatientInfo { get; set; }
     
+    [JsonPropertyName("vitals")]
+    public PrescriptionVitalsDto? Vitals { get; set; }
+    
     [JsonPropertyName("diagnosis_list")]
     public List<string>? DiagnosisList { get; set; }
     
@@ -111,6 +114,25 @@ public class OcrDataDto
 
     [JsonPropertyName("refinement_history")]
     public List<Dictionary<string, object>>? RefinementHistory { get; set; }
+}
+
+/// <summary>Vitals written on the prescription, as plain values without units.</summary>
+public class PrescriptionVitalsDto
+{
+    [JsonPropertyName("blood_pressure")]
+    public string? BloodPressure { get; set; }
+
+    [JsonPropertyName("pulse")]
+    public string? Pulse { get; set; }
+
+    [JsonPropertyName("temperature")]
+    public string? Temperature { get; set; }
+
+    [JsonPropertyName("weight")]
+    public string? Weight { get; set; }
+
+    [JsonPropertyName("spo2")]
+    public string? SpO2 { get; set; }
 }
 
 public class MedicineDto
