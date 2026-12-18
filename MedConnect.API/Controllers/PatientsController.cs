@@ -15,13 +15,46 @@ public class PatientsController : ControllerBase
 {
     private readonly MedConnectDbContext _context;
     private readonly ILogger<PatientsController> _logger;
+    private readonly MedConnect.API.Services.IPatientLookupService _lookupService;
     
     public PatientsController(
         MedConnectDbContext context,
-        ILogger<PatientsController> logger)
+        ILogger<PatientsController> logger,
+        MedConnect.API.Services.IPatientLookupService lookupService)
     {
         _context = context;
         _logger = logger;
+        _lookupService = lookupService;
+    }
+
+    /// <summary>
+    /// A doctor's patient dashboard for one phone number: the registered patient (if any),
+    /// prescriptions scanned at any facility or uploaded, lab results, consultations, latest
+    /// vitals, and demographics read from scans to pre-fill the patient form.
+    /// </summary>
+    [HttpGet("lookup")]
+    [Authorize(Roles = "Doctor,Admin")]
+    [ProducesResponseType(typeof(PatientLookupResponse), 200)]
+    [ProducesResponseType(400)]
+    public async Task<IActionResult> LookupByPhone([FromQuery] string? phone)
+    {
+        if (MedConnect.API.Services.IPatientLookupService.NormalizePhone(phone) is not { } last10)
+            return BadRequest(new { error = "Enter a phone number with at least 10 digits" });
+
+        try
+        {
+            var result = await _lookupService.LookupByPhoneAsync(last10, User);
+            _logger.LogInformation(
+                "Patient lookup by user {UserId} for phone ending {PhoneEnd}: patient {PatientId}, {Count} prescriptions",
+                User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, last10[^4..],
+                result.Patient?.Id, result.Prescriptions.Count);
+            return Ok(result);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error looking up patient by phone ending {PhoneEnd}", last10[^4..]);
+            return StatusCode(500, new { error = "Patient lookup failed" });
+        }
     }
     
     /// <summary>
@@ -36,13 +69,18 @@ public class PatientsController : ControllerBase
     {
         try
         {
-            // Check if patient with phone already exists
+            // Check if patient with phone already exists ("9876543211" and "+919876543211" are the same phone)
+            var last10 = MedConnect.API.Services.IPatientLookupService.NormalizePhone(request.Phone);
             var existing = await _context.Patients
-                .FirstOrDefaultAsync(p => p.Phone == request.Phone);
+                .FirstOrDefaultAsync(p => p.Phone == request.Phone || (last10 != null && p.Phone.EndsWith(last10)));
             
             if (existing != null)
             {
-                return Conflict(new { error = "Patient with this phone number already exists" });
+                return Conflict(new
+                {
+                    error = "Patient with this phone number already exists",
+                    patient = MapToResponse(existing)
+                });
             }
             
             // Create Point geometry if location provided
@@ -299,40 +337,5 @@ public class PatientsController : ControllerBase
     // HELPER METHODS
     // ============================================================================
     
-    private PatientResponse MapToResponse(Patient patient)
-    {
-        int? age = null;
-        if (patient.DateOfBirth.HasValue)
-        {
-            var today = DateOnly.FromDateTime(DateTime.Today);
-            age = today.Year - patient.DateOfBirth.Value.Year;
-            if (patient.DateOfBirth.Value > today.AddYears(-age.Value))
-                age--;
-        }
-        
-        LocationDto? locationDto = null;
-        if (patient.Location != null)
-        {
-            locationDto = new LocationDto
-            {
-                Latitude = patient.Location.Y,
-                Longitude = patient.Location.X
-            };
-        }
-        
-        return new PatientResponse
-        {
-            Id = patient.Id,
-            UserId = patient.UserId,
-            Phone = patient.Phone,
-            FullName = patient.FullName,
-            DateOfBirth = patient.DateOfBirth,
-            Age = age,
-            Gender = patient.Gender,
-            BloodGroup = patient.BloodGroup,
-            EmergencyContact = patient.EmergencyContact,
-            Location = locationDto,
-            CreatedAt = patient.CreatedAt
-        };
-    }
+    private static PatientResponse MapToResponse(Patient patient) => PatientResponse.FromEntity(patient);
 }

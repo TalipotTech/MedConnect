@@ -14,6 +14,9 @@ public interface IPrescriptionVitalsPolicy
 {
     /// <summary>Removes the vitals from <paramref name="prescription"/> unless <paramref name="user"/> may see them.</summary>
     ScannedPrescriptionResponse? Apply(ScannedPrescriptionResponse? prescription, ClaimsPrincipal user);
+
+    /// <summary>True when <paramref name="user"/> may see vitals of the patient <paramref name="patientId"/> (0 = unknown patient).</summary>
+    bool CanSeeVitals(ClaimsPrincipal user, long patientId);
 }
 
 public class PrescriptionVitalsPolicy : IPrescriptionVitalsPolicy
@@ -29,22 +32,22 @@ public class PrescriptionVitalsPolicy : IPrescriptionVitalsPolicy
 
     public ScannedPrescriptionResponse? Apply(ScannedPrescriptionResponse? prescription, ClaimsPrincipal user)
     {
-        if (prescription?.OcrData?.Vitals != null && !CanSeeVitals(prescription, user))
+        if (prescription?.OcrData?.Vitals != null && !CanSeeVitals(user, prescription.PatientId))
         {
             prescription.OcrData.Vitals = null;
         }
         return prescription;
     }
 
-    private bool CanSeeVitals(ScannedPrescriptionResponse prescription, ClaimsPrincipal user)
+    public bool CanSeeVitals(ClaimsPrincipal user, long patientId)
     {
         if (user.Identity?.IsAuthenticated != true) return false;
         if (_rolesWithAccess.Any(user.IsInRole)) return true;
 
         // A patient sees vitals on their own prescriptions only (PatientId claim = Patients.Id).
         return user.IsInRole("Patient")
-            && long.TryParse(user.FindFirst("PatientId")?.Value, out var patientId)
-            && patientId > 0
-            && patientId == prescription.PatientId;
+            && long.TryParse(user.FindFirst("PatientId")?.Value, out var ownId)
+            && ownId > 0
+            && ownId == patientId;
     }
 }

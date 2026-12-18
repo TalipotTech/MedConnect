@@ -351,7 +351,7 @@ public class PrescriptionScanService : IPrescriptionScanService
     /// Trimmed name, or null when blank or an OCR placeholder ("Unknown (Signature illegible)",
     /// "Not detected", "N/A"…). Truncated to the column length.
     /// </summary>
-    private static string? CleanName(string? value, int maxLength)
+    internal static string? CleanName(string? value, int maxLength)
     {
         if (string.IsNullOrWhiteSpace(value)) return null;
         var v = value.Trim();

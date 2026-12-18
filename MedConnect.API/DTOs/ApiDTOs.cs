@@ -118,6 +118,8 @@ public class UpdatePatientRequest
 public class PatientResponse
 {
     public long Id { get; set; }
+    /// <summary>Readable patient ID shown to staff, e.g. "SUH-000012" (derived from <see cref="Id"/>).</summary>
+    public string PatientCode => FormatPatientCode(Id);
     public long? UserId { get; set; }
     public required string Phone { get; set; }
     public string? FullName { get; set; }
@@ -128,6 +130,37 @@ public class PatientResponse
     public string? EmergencyContact { get; set; }
     public LocationDto? Location { get; set; }
     public DateTime CreatedAt { get; set; }
+
+    public static string FormatPatientCode(long id) => $"SUH-{id:D6}";
+
+    public static PatientResponse FromEntity(MedConnect.API.Models.Patient patient)
+    {
+        int? age = null;
+        if (patient.DateOfBirth.HasValue)
+        {
+            var today = DateOnly.FromDateTime(DateTime.Today);
+            age = today.Year - patient.DateOfBirth.Value.Year;
+            if (patient.DateOfBirth.Value > today.AddYears(-age.Value))
+                age--;
+        }
+
+        return new PatientResponse
+        {
+            Id = patient.Id,
+            UserId = patient.UserId,
+            Phone = patient.Phone,
+            FullName = patient.FullName,
+            DateOfBirth = patient.DateOfBirth,
+            Age = age,
+            Gender = patient.Gender,
+            BloodGroup = patient.BloodGroup,
+            EmergencyContact = patient.EmergencyContact,
+            Location = patient.Location == null
+                ? null
+                : new LocationDto { Latitude = patient.Location.Y, Longitude = patient.Location.X },
+            CreatedAt = patient.CreatedAt
+        };
+    }
 }
 
 public class LocationDto
