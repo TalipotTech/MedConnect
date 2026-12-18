@@ -13,37 +13,44 @@ class AppHeader extends ConsumerWidget implements PreferredSizeWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final authState = ref.watch(authStateProvider);
     final user = authState.user;
+    final isSignedIn = authState.isAuthenticated && user != null;
 
     return AppBar(
-      title: Row(
-        children: [
-          Image.asset(
-            'assets/images/logo.png',
-            height: 32,
-            errorBuilder: (context, error, stackTrace) {
-              return const Icon(Icons.medical_services, size: 32);
-            },
-          ),
-          const SizedBox(width: 12),
-          const Text('Suham.AI'),
-          const SizedBox(width: 8),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-            decoration: BoxDecoration(
-              color: Colors.orange.withOpacity(0.2),
-              borderRadius: BorderRadius.circular(4),
-              border: Border.all(color: Colors.orange, width: 1),
+      // Scale the brand down on narrow phones (back arrow + menu + account icon)
+      title: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerLeft,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Image.asset(
+              'assets/images/logo.png',
+              height: 32,
+              errorBuilder: (context, error, stackTrace) {
+                return const Icon(Icons.medical_services, size: 32);
+              },
             ),
-            child: const Text(
-              'v1.0-preview',
-              style: TextStyle(
-                fontSize: 11,
-                color: Colors.orange,
-                fontWeight: FontWeight.w500,
+            const SizedBox(width: 12),
+            const Text('Suham.AI'),
+            const SizedBox(width: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              decoration: BoxDecoration(
+                color: Colors.orange.withOpacity(0.2),
+                borderRadius: BorderRadius.circular(4),
+                border: Border.all(color: Colors.orange, width: 1),
+              ),
+              child: const Text(
+                'v1.0-preview',
+                style: TextStyle(
+                  fontSize: 11,
+                  color: Colors.orange,
+                  fontWeight: FontWeight.w500,
+                ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
       actions: [
         // Navigation Menu
@@ -63,6 +70,12 @@ class AppHeader extends ConsumerWidget implements PreferredSizeWidget {
                 break;
               case 'patients':
                 context.go('/patients');
+                break;
+              case 'login':
+                context.go('/login');
+                break;
+              case 'logout':
+                confirmAndLogout(context, ref);
                 break;
             }
           },
@@ -99,28 +112,42 @@ class AppHeader extends ConsumerWidget implements PreferredSizeWidget {
                 contentPadding: EdgeInsets.zero,
               ),
             ),
+            const PopupMenuDivider(),
+            if (isSignedIn)
+              const PopupMenuItem(
+                value: 'logout',
+                child: ListTile(
+                  leading: Icon(Icons.logout),
+                  title: Text('Logout'),
+                  contentPadding: EdgeInsets.zero,
+                ),
+              )
+            else
+              const PopupMenuItem(
+                value: 'login',
+                child: ListTile(
+                  leading: Icon(Icons.login),
+                  title: Text('Login'),
+                  contentPadding: EdgeInsets.zero,
+                ),
+              ),
           ],
         ),
         
         // User Profile
-        if (user != null)
+        if (isSignedIn)
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8.0),
+            padding: const EdgeInsets.only(right: 4.0),
             child: PopupMenuButton<String>(
               icon: CircleAvatar(
+                radius: 16,
                 backgroundColor: Theme.of(context).colorScheme.primary,
-                child: Text(
-                  user.phone?.substring(0, 1).toUpperCase() ?? 'U',
-                  style: const TextStyle(color: Colors.white),
-                ),
+                child: const Icon(Icons.person, size: 20, color: Colors.white),
               ),
-              tooltip: 'User Menu',
-              onSelected: (value) async {
+              tooltip: 'Account',
+              onSelected: (value) {
                 if (value == 'logout') {
-                  await ref.read(authStateProvider.notifier).logout();
-                  if (context.mounted) {
-                    context.go('/login');
-                  }
+                  confirmAndLogout(context, ref);
                 }
               },
               itemBuilder: (context) => [
@@ -130,7 +157,7 @@ class AppHeader extends ConsumerWidget implements PreferredSizeWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Dr. ${user.phone}',
+                        user.phone,
                         style: const TextStyle(fontWeight: FontWeight.bold),
                       ),
                       Text(
@@ -154,8 +181,43 @@ class AppHeader extends ConsumerWidget implements PreferredSizeWidget {
                 ),
               ],
             ),
+          )
+        else if (!authState.isLoading)
+          IconButton(
+            icon: const Icon(Icons.login),
+            tooltip: 'Login',
+            onPressed: () => context.go('/login'),
           ),
       ],
     );
   }
+}
+
+/// Asks for confirmation, then signs out: calls the API logout (a failure does
+/// not block it), clears the stored tokens and auth state, and goes to /login
+/// (`go` replaces the stack, and the router redirects protected routes to /login
+/// once the token is gone, so Back can't reopen them).
+Future<void> confirmAndLogout(BuildContext context, WidgetRef ref) async {
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      title: const Text('Log out?'),
+      content: const Text('You will need to log in again to use the app.'),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(dialogContext).pop(false),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(dialogContext).pop(true),
+          child: const Text('Log out'),
+        ),
+      ],
+    ),
+  );
+  if (confirmed != true || !context.mounted) return;
+
+  final router = GoRouter.of(context);
+  await ref.read(authStateProvider.notifier).logout();
+  router.go('/login');
 }
