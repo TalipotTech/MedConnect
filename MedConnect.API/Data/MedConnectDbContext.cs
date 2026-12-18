@@ -27,6 +27,7 @@ public class MedConnectDbContext : DbContext
     // New Provider-related DbSets (PRD-SuhamAI-v2.0)
     public DbSet<Provider> Providers => Set<Provider>();
     public DbSet<ProviderPatientLink> ProviderPatientLinks => Set<ProviderPatientLink>();
+    public DbSet<DoctorPatientLink> DoctorPatientLinks => Set<DoctorPatientLink>();
     public DbSet<PrescriptionRef> PrescriptionRefs => Set<PrescriptionRef>();
     public DbSet<OtpVerification> OtpVerifications => Set<OtpVerification>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
@@ -337,6 +338,25 @@ public class MedConnectDbContext : DbContext
             entity.HasIndex(e => new { e.ProviderId, e.PatientId }).IsUnique();
         });
         
+        // Doctor-Patient Link Configuration (patients a doctor registered or saved → "My Patients")
+        modelBuilder.Entity<DoctorPatientLink>(entity =>
+        {
+            entity.ToTable("doctor_patient_links");
+            entity.HasKey(e => e.Id);
+
+            entity.HasOne(e => e.Doctor)
+                .WithMany()
+                .HasForeignKey(e => e.DoctorId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(e => e.Patient)
+                .WithMany()
+                .HasForeignKey(e => e.PatientId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasIndex(e => new { e.DoctorId, e.PatientId }).IsUnique();
+        });
+
         // Prescription Reference Configuration
         modelBuilder.Entity<PrescriptionRef>(entity =>
         {

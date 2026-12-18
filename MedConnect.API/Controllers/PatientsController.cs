@@ -103,6 +103,7 @@ public class PatientsController : ControllerBase
             
             _context.Patients.Add(patient);
             await _context.SaveChangesAsync();
+            await LinkToCurrentDoctorAsync(patient.Id, "Created");
             
             _logger.LogInformation("Patient created: {PatientId} - {Phone}", patient.Id, patient.Phone);
             
@@ -168,14 +169,16 @@ public class PatientsController : ControllerBase
                 return NotFound(new { error = "Doctor profile not found" });
             }
 
-            // Get patient IDs that have consultations with this doctor
+            // Patients with consultations by this doctor, plus patients this doctor registered or saved
             var patientIdsWithConsultations = _context.Consultations
                 .Where(c => c.DoctorId == doctor.Id)
-                .Select(c => c.PatientId)
-                .Distinct();
+                .Select(c => c.PatientId);
+            var linkedPatientIds = _context.DoctorPatientLinks
+                .Where(l => l.DoctorId == doctor.Id)
+                .Select(l => l.PatientId);
 
             IQueryable<Patient> patientsQuery = _context.Patients
-                .Where(p => patientIdsWithConsultations.Contains(p.Id));
+                .Where(p => patientIdsWithConsultations.Contains(p.Id) || linkedPatientIds.Contains(p.Id));
             
             // If query is provided, filter by phone or name
             if (!string.IsNullOrWhiteSpace(query))
@@ -241,6 +244,7 @@ public class PatientsController : ControllerBase
             }
             
             await _context.SaveChangesAsync();
+            await LinkToCurrentDoctorAsync(patient.Id, "Updated");
             
             _logger.LogInformation("Patient updated: {PatientId}", patient.Id);
             
@@ -338,4 +342,39 @@ public class PatientsController : ControllerBase
     // ============================================================================
     
     private static PatientResponse MapToResponse(Patient patient) => PatientResponse.FromEntity(patient);
+
+    /// <summary>
+    /// When the caller is a doctor, remember that they registered/saved this patient so the patient
+    /// shows in their "My Patients". Never fails the request: a missing link only hides the patient
+    /// from that list.
+    /// </summary>
+    private async Task LinkToCurrentDoctorAsync(long patientId, string linkedBy)
+    {
+        if (!User.IsInRole("Doctor")) return;
+        try
+        {
+            long? doctorId = long.TryParse(User.FindFirst("DoctorId")?.Value, out var claimId) ? claimId : null;
+            if (doctorId == null
+                && long.TryParse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var userId))
+            {
+                doctorId = await _context.Doctors.Where(d => d.UserId == userId).Select(d => (long?)d.Id).FirstOrDefaultAsync();
+            }
+            if (doctorId == null) return;
+
+            var exists = await _context.DoctorPatientLinks.AnyAsync(l => l.DoctorId == doctorId && l.PatientId == patientId);
+            if (exists) return;
+
+            _context.DoctorPatientLinks.Add(new DoctorPatientLink
+            {
+                DoctorId = doctorId.Value,
+                PatientId = patientId,
+                LinkedBy = linkedBy
+            });
+            await _context.SaveChangesAsync();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Could not link patient {PatientId} to the current doctor", patientId);
+        }
+    }
 }
