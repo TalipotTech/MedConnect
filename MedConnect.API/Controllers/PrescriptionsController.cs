@@ -17,12 +17,15 @@ public class PrescriptionsController : ControllerBase
     private readonly MedConnectDbContext _context;
     private readonly ILogger<PrescriptionsController> _logger;
     private readonly IPrescriptionScanService _prescriptionScanService;
+    private readonly IPrescriptionVitalsPolicy _vitalsPolicy;
     
     public PrescriptionsController(
         MedConnectDbContext context,
         ILogger<PrescriptionsController> logger,
-        IPrescriptionScanService prescriptionScanService)
+        IPrescriptionScanService prescriptionScanService,
+        IPrescriptionVitalsPolicy vitalsPolicy)
     {
+        _vitalsPolicy = vitalsPolicy;
         _context = context;
         _logger = logger;
         _prescriptionScanService = prescriptionScanService;
@@ -447,7 +450,7 @@ public class PrescriptionsController : ControllerBase
 
             var result = await _prescriptionScanService.RefinePrescriptionOcrAsync(id, request);
 
-            return Ok(new { success = true, data = result });
+            return Ok(new { success = true, data = _vitalsPolicy.Apply(result, User) });
         }
         catch (ArgumentException ex)
         {

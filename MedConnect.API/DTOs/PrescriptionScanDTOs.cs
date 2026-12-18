@@ -33,6 +33,9 @@ public class ScannedPrescriptionResponse
     public DateTime CreatedAt { get; set; }
     /// <summary>Provider scans only: what the provider_prescriptions row holds — typed values, else read from the image.</summary>
     public ProviderPrescriptionDetailsDto? ProviderDetails { get; set; }
+    /// <summary>Patients.Id the prescription belongs to; used to decide vitals access, never serialized.</summary>
+    [JsonIgnore]
+    public long PatientId { get; set; }
 }
 
 /// <summary>Patient/doctor/clinic details of a provider (pharmacy) scan, as stored in provider_prescriptions.</summary>

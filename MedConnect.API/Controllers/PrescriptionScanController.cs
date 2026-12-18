@@ -17,14 +17,17 @@ public class PrescriptionScanController : ControllerBase
     private readonly IAiChatService _chatService;
     private readonly MedConnectDbContext _context;
     private readonly ILogger<PrescriptionScanController> _logger;
+    private readonly IPrescriptionVitalsPolicy _vitalsPolicy;
 
     public PrescriptionScanController(
         IPrescriptionScanService prescriptionService,
         IMedicineInfoService medicineService,
         IAiChatService chatService,
         MedConnectDbContext context,
-        ILogger<PrescriptionScanController> logger)
+        ILogger<PrescriptionScanController> logger,
+        IPrescriptionVitalsPolicy vitalsPolicy)
     {
+        _vitalsPolicy = vitalsPolicy;
         _prescriptionService = prescriptionService;
         _medicineService = medicineService;
         _chatService = chatService;
@@ -99,7 +102,7 @@ public class PrescriptionScanController : ControllerBase
             {
                 success = true,
                 message = "Prescription scanned successfully",
-                data = result
+                data = _vitalsPolicy.Apply(result, User)
             });
         }
         catch (Exception ex)
@@ -189,7 +192,7 @@ public class PrescriptionScanController : ControllerBase
             {
                 success = true,
                 message = "Prescription scanned successfully",
-                data = result
+                data = _vitalsPolicy.Apply(result, User)
             });
         }
         catch (Exception ex)
@@ -217,7 +220,7 @@ public class PrescriptionScanController : ControllerBase
             return Ok(new
             {
                 success = true,
-                data = prescription
+                data = _vitalsPolicy.Apply(prescription, User)
             });
         }
         catch (Exception ex)
@@ -245,7 +248,7 @@ public class PrescriptionScanController : ControllerBase
             return Ok(new
             {
                 success = true,
-                data = prescription
+                data = _vitalsPolicy.Apply(prescription, User)
             });
         }
         catch (Exception ex)

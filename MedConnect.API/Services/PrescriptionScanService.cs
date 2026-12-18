@@ -783,6 +783,7 @@ public class PrescriptionScanService : IPrescriptionScanService
         {
             Id = prescription.Id!,
             PrescriptionId = prescription.PrescriptionId,
+            PatientId = prescription.PatientId,
             ImageUrl = prescription.ImageUrl ?? "",
             OcrData = new OcrDataDto
             {
