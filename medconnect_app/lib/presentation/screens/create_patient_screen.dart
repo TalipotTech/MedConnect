@@ -231,8 +231,12 @@ class _CreatePatientScreenState extends ConsumerState<CreatePatientScreen> {
     );
     if (open == true && mounted) {
       final phone = existing?.phone ?? _phoneController.text.trim();
-      if (context.canPop()) {
+      if (widget.args != null && context.canPop()) {
+        // Opened from the patient dashboard: go back to it (it reloads).
         context.pop(existing);
+      } else if (context.canPop()) {
+        // Opened elsewhere (dashboard, patient list): show this patient's dashboard instead of the form.
+        context.pushReplacement('/doctor/patient-lookup', extra: phone);
       } else {
         context.go('/doctor/patient-lookup', extra: phone);
       }
