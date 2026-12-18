@@ -30,6 +30,7 @@ import '../core/providers/auth_provider.dart';
 import '../presentation/screens/prescription_scan_screen.dart';
 import '../core/services/navigation_observer.dart';
 import '../core/services/app_logger.dart';
+import '../presentation/screens/prescription_compare_screen.dart';
 
 final routerProvider = Provider<GoRouter>((ref) {
   final authRepository = AuthRepository();
@@ -233,6 +234,13 @@ final routerProvider = Provider<GoRouter>((ref) {
           final id = state.pathParameters['id']!;
           return ScannedPrescriptionViewScreen(prescriptionId: id);
         },
+      ),
+      GoRoute(
+        path: '/prescription/compare/:firstId/:secondId',
+        builder: (context, state) => PrescriptionCompareScreen(
+          firstId: state.pathParameters['firstId']!,
+          secondId: state.pathParameters['secondId']!,
+        ),
       ),
       GoRoute(
         path: '/prescription/medicine-info/:medicineName',
