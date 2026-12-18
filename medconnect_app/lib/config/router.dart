@@ -31,6 +31,7 @@ import '../presentation/screens/prescription_scan_screen.dart';
 import '../core/services/navigation_observer.dart';
 import '../core/services/app_logger.dart';
 import '../presentation/screens/prescription_compare_screen.dart';
+import '../presentation/screens/doctor/patient_lookup_screen.dart';
 
 final routerProvider = Provider<GoRouter>((ref) {
   final authRepository = AuthRepository();
@@ -146,7 +147,11 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/patient/create',
-        builder: (context, state) => const CreatePatientScreen(),
+        builder: (context, state) => CreatePatientScreen(args: state.extra as CreatePatientArgs?),
+      ),
+      GoRoute(
+        path: '/doctor/patient-lookup',
+        builder: (context, state) => PatientLookupScreen(initialPhone: state.extra as String?),
       ),
       GoRoute(
         path: '/patient/select',

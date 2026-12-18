@@ -1,6 +1,17 @@
+import 'package:dio/dio.dart';
 import '../../core/network/api_client.dart';
 import '../../core/constants/api_constants.dart';
 import '../models/patient_model.dart';
+import '../models/patient_lookup_models.dart';
+
+/// Thrown by [PatientRepository.createPatient] when the phone is already registered.
+class PatientAlreadyExistsException implements Exception {
+  final PatientModel? existing;
+  PatientAlreadyExistsException(this.existing);
+
+  @override
+  String toString() => 'A patient with this phone number is already registered';
+}
 
 class PatientRepository {
   final ApiClient _apiClient = ApiClient();
@@ -45,9 +56,25 @@ class PatientRepository {
         data: request.toJson(),
       );
       return PatientModel.fromJson(response.data);
-    } catch (e) {
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 409) {
+        final data = e.response?.data;
+        final existing = data is Map && data['patient'] is Map
+            ? PatientModel.fromJson(Map<String, dynamic>.from(data['patient'] as Map))
+            : null;
+        throw PatientAlreadyExistsException(existing);
+      }
       rethrow;
     }
+  }
+
+  /// Everything known about a phone number across facilities (doctor's patient dashboard).
+  Future<PatientLookupResult> lookupByPhone(String phone) async {
+    final response = await _apiClient.get(
+      ApiConstants.patientLookup,
+      queryParameters: {'phone': phone},
+    );
+    return PatientLookupResult.fromJson(Map<String, dynamic>.from(response.data as Map));
   }
 
   Future<PatientModel> updatePatient(int id, Map<String, dynamic> data) async {

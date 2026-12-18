@@ -5,6 +5,8 @@ part 'patient_model.g.dart';
 @JsonSerializable()
 class PatientModel {
   final int id;
+  /// Readable patient ID, e.g. "SUH-000012".
+  final String? patientCode;
   final int? userId;
   final String phone;
   final String? fullName;
@@ -17,6 +19,7 @@ class PatientModel {
 
   PatientModel({
     required this.id,
+    this.patientCode,
     this.userId,
     required this.phone,
     this.fullName,

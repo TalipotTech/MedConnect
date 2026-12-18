@@ -53,6 +53,7 @@ class ApiConstants {
   static const String patients = '/patients';
   static const String patientSearch = '/patients/search';
   static String patientById(int id) => '/patients/$id';
+  static const String patientLookup = '/patients/lookup';
   static String patientConsultations(int patientId) => '/patients/$patientId/consultations';
   
   // Consultation Endpoints

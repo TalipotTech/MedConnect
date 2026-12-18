@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -5,9 +6,14 @@ import '../../core/providers/patient_provider.dart';
 import '../../data/models/patient_model.dart';
 import '../widgets/app_layout.dart';
 import '../widgets/breadcrumbs.dart';
+import '../../data/repositories/patient_repository.dart';
+import 'doctor/patient_lookup_screen.dart';
 
 class CreatePatientScreen extends ConsumerStatefulWidget {
-  const CreatePatientScreen({super.key});
+  /// Phone and scan-read demographics to pre-fill (from the patient dashboard), if any.
+  final CreatePatientArgs? args;
+
+  const CreatePatientScreen({super.key, this.args});
 
   @override
   ConsumerState<CreatePatientScreen> createState() => _CreatePatientScreenState();
@@ -28,6 +34,29 @@ class _CreatePatientScreenState extends ConsumerState<CreatePatientScreen> {
   final List<String> _genders = ['Male', 'Female', 'Other'];
   final List<String> _bloodGroups = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 
+  /// Set when the date of birth was estimated from the age on a scan.
+  String? _dobHint;
+  String? _prefillSource;
+
+  @override
+  void initState() {
+    super.initState();
+    final args = widget.args;
+    if (args == null) return;
+    _phoneController.text = args.phone;
+    final s = args.suggestion;
+    if (s == null) return;
+    _nameController.text = s.fullName ?? '';
+    if (_genders.contains(s.gender)) _selectedGender = s.gender;
+    final dob = DateTime.tryParse(s.estimatedDateOfBirth ?? '');
+    if (dob != null) {
+      _selectedDate = dob;
+      _dobController.text = s.estimatedDateOfBirth!;
+      _dobHint = 'Estimated from age ${s.age} on ${s.ageOnDate ?? 'the scan'}. Please check.';
+    }
+    _prefillSource = s.source;
+  }
+
   @override
   void dispose() {
     _phoneController.dispose();
@@ -40,14 +69,16 @@ class _CreatePatientScreenState extends ConsumerState<CreatePatientScreen> {
   Future<void> _selectDate() async {
     final DateTime? picked = await showDatePicker(
       context: context,
-      initialDate: DateTime.now().subtract(const Duration(days: 365 * 30)),
+      initialDate: _selectedDate ?? DateTime.now().subtract(const Duration(days: 365 * 30)),
       firstDate: DateTime(1900),
       lastDate: DateTime.now(),
     );
     
     if (picked != null) {
       setState(() {
+        _selectedDate = picked;
         _dobController.text = picked.toIso8601String().split('T')[0];
+        _dobHint = null;
       });
     }
   }
@@ -68,27 +99,73 @@ class _CreatePatientScreenState extends ConsumerState<CreatePatientScreen> {
           : null,
     );
 
-    final patient = await ref.read(patientListProvider.notifier).createPatient(request);
+    try {
+      final patient = await ref.read(patientRepositoryProvider).createPatient(request);
+      ref.read(patientListProvider.notifier).loadPatients();
+      if (!mounted) return;
+      setState(() => _isLoading = false);
 
-    setState(() => _isLoading = false);
-
-    if (!mounted) return;
-
-    if (patient != null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Patient created successfully!'),
+        SnackBar(
+          content: Text('Patient created. Patient ID: ${patient.patientCode ?? patient.id}'),
           backgroundColor: Colors.green,
         ),
       );
-      context.go('/dashboard');
-    } else {
+      if (context.canPop()) {
+        context.pop(patient);
+      } else {
+        context.go('/doctor/patient-lookup', extra: patient.phone);
+      }
+    } on PatientAlreadyExistsException catch (e) {
+      if (!mounted) return;
+      setState(() => _isLoading = false);
+      await _showAlreadyRegistered(e.existing);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isLoading = false);
+      String message = 'Failed to create patient. Please try again.';
+      if (e is DioException) {
+        final data = e.response?.data;
+        if (data is Map && data['errors'] is Map) {
+          message = (data['errors'] as Map).values.expand((v) => v is List ? v : [v]).join('\n');
+        } else if (data is Map && data['error'] != null) {
+          message = data['error'].toString();
+        }
+      }
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Failed to create patient'),
-          backgroundColor: Colors.red,
-        ),
+        SnackBar(content: Text(message), backgroundColor: Colors.red),
       );
+    }
+  }
+
+  Future<void> _showAlreadyRegistered(PatientModel? existing) async {
+    final open = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Already registered'),
+        content: Text(existing == null
+            ? 'A patient with this phone number is already registered.'
+            : '${existing.fullName ?? 'A patient'} is already registered with this phone number '
+                '(Patient ID: ${existing.patientCode ?? existing.id}).'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Open patient'),
+          ),
+        ],
+      ),
+    );
+    if (open == true && mounted) {
+      final phone = existing?.phone ?? _phoneController.text.trim();
+      if (context.canPop()) {
+        context.pop(existing);
+      } else {
+        context.go('/doctor/patient-lookup', extra: phone);
+      }
     }
   }
 
@@ -113,6 +190,25 @@ class _CreatePatientScreenState extends ConsumerState<CreatePatientScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (_prefillSource != null)
+                Container(
+                  margin: const EdgeInsets.only(bottom: 16),
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: Colors.blue.shade50,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(Icons.auto_fix_high, color: Colors.blue.shade800),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text('Filled in from the $_prefillSource. Check and correct before saving.'),
+                      ),
+                    ],
+                  ),
+                ),
+
               // Phone Number (Required)
               TextFormField(
                 controller: _phoneController,
@@ -153,6 +249,9 @@ class _CreatePatientScreenState extends ConsumerState<CreatePatientScreen> {
                 readOnly: true,
                 decoration: InputDecoration(
                   labelText: 'Date of Birth',
+                  helperText: _dobHint,
+                  helperMaxLines: 2,
+                  helperStyle: TextStyle(color: Colors.orange.shade900),
                   prefixIcon: const Icon(Icons.calendar_today),
                   border: const OutlineInputBorder(),
                   suffixIcon: IconButton(
