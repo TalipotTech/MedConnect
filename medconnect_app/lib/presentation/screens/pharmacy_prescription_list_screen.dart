@@ -9,6 +9,7 @@ import '../../core/services/prescription_excel_export.dart';
 import '../../core/services/prescription_pdf_export.dart';
 import '../widgets/app_layout.dart';
 import '../widgets/breadcrumbs.dart';
+import '../widgets/scan_quality.dart';
 
 class PharmacyPrescriptionListScreen extends ConsumerStatefulWidget {
   const PharmacyPrescriptionListScreen({super.key});
@@ -471,6 +472,19 @@ class _PharmacyPrescriptionListScreenState extends ConsumerState<PharmacyPrescri
                           Text('Doctor: ${doctorName.isEmpty ? '-' : doctorName}'),
                           Text('Clinic: ${clinicName.isEmpty ? '-' : clinicName}'),
                           Text('Medicines: $medicineCount'),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 4),
+                            child: Wrap(
+                              spacing: 6,
+                              runSpacing: 4,
+                              children: [
+                                ScanQualityBadge(prescription.ocrQuality),
+                                if (prescription.scanCount > 1)
+                                  ScanInfoChip('${prescription.scanCount} scans',
+                                      icon: Icons.copy_all, color: Colors.amber),
+                              ],
+                            ),
+                          ),
                           Text(
                             'Scanned: ${_formatDateTime(prescription.receivedAt)}',
                             style: TextStyle(

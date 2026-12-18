@@ -66,6 +66,7 @@ class ApiConstants {
   static const String sharePrescription = '/v1/prescription-scans/share';
   static String prescriptionById(int id) => '/v1/prescription-scans/$id';
   static String prescriptionByMongoId(String mongoId) => '/v1/prescription-scans/$mongoId';
+  static String prescriptionRescans(String mongoId) => '/v1/prescription-scans/$mongoId/rescans';
   static String patientPrescriptions(int patientId) => '/v1/prescription-scans/patient/$patientId';
   static String providerPrescriptions(String providerId) => '/v1/prescription-scans/provider/$providerId';
   static String medicineInfo(String medicineName) => '/v1/prescription-scans/medicine/$medicineName';

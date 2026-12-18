@@ -5,6 +5,7 @@ import '../../data/models/prescription_models.dart';
 import '../../data/repositories/prescription_repository.dart';
 import '../../core/constants/api_constants.dart';
 import 'medicine_info_dialog.dart';
+import '../widgets/scan_quality.dart';
 
 class ScannedPrescriptionViewScreen extends ConsumerStatefulWidget {
   final String prescriptionId;
@@ -135,6 +136,12 @@ class _ScannedPrescriptionViewScreenState
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                // Other scans of the same prescription, with quality markers and Compare
+                PrescriptionRescansCard(
+                  key: ValueKey(widget.prescriptionId),
+                  prescriptionId: widget.prescriptionId,
+                ),
+
                 // Prescription Image with Zoom and Selection
                 Card(
                   elevation: 2,

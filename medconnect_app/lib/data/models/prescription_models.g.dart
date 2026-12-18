@@ -258,6 +258,9 @@ ProviderPrescriptionListItem _$ProviderPrescriptionListItemFromJson(
       medicineCount: (json['medicineCount'] as num).toInt(),
       status: json['status'] as String,
       receivedAt: DateTime.parse(json['receivedAt'] as String),
+      ocrQuality: json['ocrQuality'] as String?,
+      detailsFound: (json['detailsFound'] as num?)?.toInt() ?? 0,
+      scanCount: (json['scanCount'] as num?)?.toInt() ?? 1,
     );
 
 Map<String, dynamic> _$ProviderPrescriptionListItemToJson(
@@ -272,6 +275,9 @@ Map<String, dynamic> _$ProviderPrescriptionListItemToJson(
       'medicineCount': instance.medicineCount,
       'status': instance.status,
       'receivedAt': instance.receivedAt.toIso8601String(),
+      'ocrQuality': instance.ocrQuality,
+      'detailsFound': instance.detailsFound,
+      'scanCount': instance.scanCount,
     };
 
 PrescriptionExtractedData _$PrescriptionExtractedDataFromJson(

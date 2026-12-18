@@ -71,6 +71,15 @@ class PrescriptionRepository {
     }
   }
 
+  /// All scans of the same prescription (this one included), newest first, with quality markers.
+  Future<List<ScanQualitySummary>> getRescans(String mongoId) async {
+    final response = await _apiClient.get(ApiConstants.prescriptionRescans(mongoId));
+    final List<dynamic> data = response.data['data'] ?? [];
+    return data
+        .map((json) => ScanQualitySummary.fromJson(json as Map<String, dynamic>))
+        .toList();
+  }
+
   /// Get all prescriptions for a patient
   Future<List<PrescriptionSummary>> getPatientPrescriptions(int patientId) async {
     try {
