@@ -59,53 +59,60 @@ final routerProvider = Provider<GoRouter>((ref) {
       return const LoginScreen();
     },
     redirect: (context, state) async {
-      logger.logEvent(
-        className: 'GoRouter',
-        event: 'Redirect Check',
-        detail: state.matchedLocation,
-        data: {'fullPath': state.fullPath, 'pathParams': state.pathParameters},
-      );
+      // Never let a failure here (storage, network) leave the app on a blank
+      // screen: go_router 12 does not catch errors thrown by redirect.
+      try {
+        logger.logEvent(
+          className: 'GoRouter',
+          event: 'Redirect Check',
+          detail: state.matchedLocation,
+          data: {'fullPath': state.fullPath, 'pathParams': state.pathParameters},
+        );
       
-      final isLoggedIn = await authRepository.isLoggedIn();
-      final isGoingToLogin = state.matchedLocation == '/login';
-      final isGoingToSplash = state.matchedLocation == '/';
+        final isLoggedIn = await authRepository.isLoggedIn();
+        final isGoingToLogin = state.matchedLocation == '/login';
+        final isGoingToSplash = state.matchedLocation == '/';
       
-      // If not logged in and not going to login/splash, redirect to login
-      if (!isLoggedIn && !isGoingToLogin && !isGoingToSplash) {
-        logger.logNavigation(from: state.matchedLocation, to: '/login', screenClass: 'LoginScreen');
-        return '/login';
-      }
-      
-      // If logged in and going to splash or login, redirect to role-based dashboard
-      if (isLoggedIn && (isGoingToSplash || isGoingToLogin)) {
-        // Restore the user from the stored token (GET /auth/profile). Null means
-        // the session was rejected (401 after refresh) or the API is unreachable:
-        // show the login screen instead of a dashboard.
-        final user = await ref.read(authStateProvider.notifier).restoreSession();
-        if (user == null) {
-          return isGoingToLogin ? null : '/login';
+        // If not logged in and not going to login/splash, redirect to login
+        if (!isLoggedIn && !isGoingToLogin && !isGoingToSplash) {
+          logger.logNavigation(from: state.matchedLocation, to: '/login', screenClass: 'LoginScreen');
+          return '/login';
         }
-        final role = user.role.toLowerCase();
+      
+        // If logged in and going to splash or login, redirect to role-based dashboard
+        if (isLoggedIn && (isGoingToSplash || isGoingToLogin)) {
+          // Restore the user from the stored token (GET /auth/profile). Null means
+          // the session was rejected (401 after refresh) or the API is unreachable:
+          // show the login screen instead of a dashboard.
+          final user = await ref.read(authStateProvider.notifier).restoreSession();
+          if (user == null) {
+            return isGoingToLogin ? null : '/login';
+          }
+          final role = user.role.toLowerCase();
         
-        // Route based on user role
-        switch (role) {
-          case 'admin':
-            return '/dashboard'; // Admin gets full dashboard
-          case 'doctor':
-            return '/doctor-dashboard';
-          case 'pharmacy':
-          case 'pharmacist':
-            return '/pharmacy-dashboard';
-          case 'lab':
-            return '/lab-dashboard';
-          case 'patient':
-            return '/patient-dashboard';
-          default:
-            return '/dashboard'; // Fallback to main dashboard
+          // Route based on user role
+          switch (role) {
+            case 'admin':
+              return '/dashboard'; // Admin gets full dashboard
+            case 'doctor':
+              return '/doctor-dashboard';
+            case 'pharmacy':
+            case 'pharmacist':
+              return '/pharmacy-dashboard';
+            case 'lab':
+              return '/lab-dashboard';
+            case 'patient':
+              return '/patient-dashboard';
+            default:
+              return '/dashboard'; // Fallback to main dashboard
+          }
         }
-      }
       
-      return null; // No redirect needed
+        return null; // No redirect needed
+      } catch (e) {
+        logger.warning('🚫 Redirect failed: $e');
+        return state.matchedLocation == '/login' ? null : '/login';
+      }
     },
     routes: [
       GoRoute(

@@ -46,7 +46,7 @@ class ApiClient {
     _requestTimestamps[options.path] = DateTime.now();
     
     // Add auth token if available
-    final token = await _storage.read(key: 'access_token');
+    final token = await _readSecure('access_token');
     if (token != null) {
       options.headers['Authorization'] = 'Bearer $token';
     }
@@ -134,7 +134,7 @@ class ApiClient {
 
   Future<bool> _refreshToken() async {
     try {
-      final refreshToken = await _storage.read(key: 'refresh_token');
+      final refreshToken = await _readSecure('refresh_token');
       if (refreshToken == null) {
         _appLogger.debug('No refresh token available - session expired');
         await _clearTokensAndLogout();
@@ -316,7 +316,22 @@ class ApiClient {
   }
 
   // Get access token
-  Future<String?> getAccessToken() async {
-    return await _storage.read(key: 'access_token');
+  Future<String?> getAccessToken() => _readSecure('access_token');
+
+  /// Reads a secure-storage key without ever throwing or hanging. After an
+  /// uninstall/reinstall, Android can restore the old encrypted values from
+  /// backup without the Keystore key that decrypts them: the read then fails
+  /// (or never completes), which used to stall the startup redirect on a black
+  /// screen. Unreadable storage is wiped and treated as signed out.
+  Future<String?> _readSecure(String key) async {
+    try {
+      return await _storage.read(key: key).timeout(const Duration(seconds: 5));
+    } catch (e) {
+      _appLogger.warning('Secure storage unreadable ($e) - clearing it');
+      try {
+        await _storage.deleteAll().timeout(const Duration(seconds: 5));
+      } catch (_) {}
+      return null;
+    }
   }
 }
