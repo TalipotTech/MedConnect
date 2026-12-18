@@ -231,6 +231,31 @@ public class PrescriptionScanController : ControllerBase
     }
 
     /// <summary>
+    /// All scans of the same prescription (rescans by the same provider for the same patient,
+    /// visit date and doctor), newest first, each with read-quality markers. Includes this scan.
+    /// </summary>
+    [HttpGet("{id}/rescans")]
+    [Authorize]
+    [ProducesResponseType(typeof(List<ScanQualitySummaryDto>), 200)]
+    [ProducesResponseType(404)]
+    public async Task<IActionResult> GetRescans(string id)
+    {
+        try
+        {
+            var scans = await _prescriptionService.GetRescansAsync(id);
+            if (scans == null)
+                return NotFound(new { message = "Prescription not found" });
+
+            return Ok(new { success = true, count = scans.Count, data = scans });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error fetching rescans of prescription {PrescriptionId}", id);
+            return StatusCode(500, new { message = "Failed to fetch rescans" });
+        }
+    }
+
+    /// <summary>
     /// Get scanned prescription by SQL Server prescription ID
     /// </summary>
     [HttpGet("sql/{prescriptionId:long}")]

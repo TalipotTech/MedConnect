@@ -287,6 +287,29 @@ public class ProviderPrescriptionListDto
     public int MedicineCount { get; set; }
     public string Status { get; set; } = "pending";
     public DateTime ReceivedAt { get; set; }
+    /// <summary>Gemini's own read-quality label ("High", "Good", "Fair", "Poor").</summary>
+    public string? OcrQuality { get; set; }
+    /// <summary>Medicines + diagnoses + lab tests read from this scan.</summary>
+    public int DetailsFound { get; set; }
+    /// <summary>How many scans of this same prescription the provider has (1 = only this one).</summary>
+    public int ScanCount { get; set; } = 1;
+}
+
+/// <summary>One scan of a prescription, with markers of how well it was read (for comparing rescans).</summary>
+public class ScanQualitySummaryDto
+{
+    public string Id { get; set; } = string.Empty;
+    public DateTime ScannedAt { get; set; }
+    public string Status { get; set; } = "Created";
+    /// <summary>Gemini's own read-quality label ("High", "Good", "Fair", "Poor").</summary>
+    public string? OcrQuality { get; set; }
+    public int MedicineCount { get; set; }
+    public int DiagnosisCount { get; set; }
+    public int LabTestCount { get; set; }
+    /// <summary>Medicines + diagnoses + lab tests read from this scan.</summary>
+    public int DetailsFound { get; set; }
+    /// <summary>True on the scan(s) that read the most details, when the scans differ.</summary>
+    public bool MostDetails { get; set; }
 }
 
 public class UpdatePrescriptionStatusRequest

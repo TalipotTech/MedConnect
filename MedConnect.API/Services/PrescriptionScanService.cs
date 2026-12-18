@@ -24,6 +24,7 @@ public interface IPrescriptionScanService
     Task<ShareScannedPrescriptionResponse> SharePrescriptionAsync(string prescriptionId, List<int> providerIds, string? notes);
     Task<bool> UpdatePrescriptionStatusAsync(string prescriptionId, int providerId, string status, string? notes);
     Task<ProviderPrescriptionDetailsDto?> SaveProviderPrescriptionDetailsAsync(string prescriptionId, int providerId, SaveProviderPrescriptionDetailsRequest request);
+    Task<List<ScanQualitySummaryDto>?> GetRescansAsync(string prescriptionId);
     Task<ScannedPrescriptionResponse> RefinePrescriptionOcrAsync(string prescriptionId, RefineRegionRequest refineRequest);
 }
 
@@ -258,6 +259,81 @@ public class PrescriptionScanService : IPrescriptionScanService
 
         _logger.LogInformation("Saved details for provider prescription {Id} (provider {ProviderId})", row.Id, providerId);
         return MapToDetails(row);
+    }
+
+    public async Task<List<ScanQualitySummaryDto>?> GetRescansAsync(string prescriptionId)
+    {
+        var row = await _context.ProviderPrescriptions.AsNoTracking()
+            .FirstOrDefaultAsync(p => p.MongoDocumentId == prescriptionId);
+        if (row == null) return null;
+
+        // Other scans by the same provider for the same patient phone, then matched on the page contents.
+        var candidates = await _context.ProviderPrescriptions.AsNoTracking()
+            .Where(p => p.ProviderId == row.ProviderId && p.PatientPhoneNo == row.PatientPhoneNo && p.MongoDocumentId != null)
+            .Select(p => new { MongoId = p.MongoDocumentId!, p.DoctorName, p.Status, p.CreatedAt })
+            .ToListAsync();
+        var ids = candidates.Select(c => c.MongoId).ToList();
+        var docs = (await _prescriptions.Find(p => ids.Contains(p.Id!)).ToListAsync()).ToDictionary(d => d.Id!);
+        if (!docs.TryGetValue(prescriptionId, out var current)) return null;
+
+        var scans = candidates
+            .Where(c => docs.ContainsKey(c.MongoId)
+                        && (c.MongoId == prescriptionId || IsSamePrescription(current, row.DoctorName, docs[c.MongoId], c.DoctorName)))
+            .OrderByDescending(c => c.CreatedAt)
+            .Select(c =>
+            {
+                var d = docs[c.MongoId];
+                return new ScanQualitySummaryDto
+                {
+                    Id = c.MongoId,
+                    ScannedAt = c.CreatedAt,
+                    Status = c.Status,
+                    OcrQuality = d.OcrData.OcrQuality,
+                    MedicineCount = d.Medicines.Count,
+                    DiagnosisCount = d.OcrData.DiagnosisList?.Count ?? 0,
+                    LabTestCount = d.OcrData.LabTestsRequested?.Count ?? 0,
+                    DetailsFound = DetailsFound(d)
+                };
+            })
+            .ToList();
+
+        // Mark the scan(s) that read the most, but only when the scans actually differ.
+        if (scans.Count > 1 && scans.Select(s => s.DetailsFound).Distinct().Count() > 1)
+        {
+            var max = scans.Max(s => s.DetailsFound);
+            foreach (var s in scans.Where(s => s.DetailsFound == max)) s.MostDetails = true;
+        }
+        return scans;
+    }
+
+    /// <summary>Medicines + diagnoses + lab tests read from a scan (a rough "how much was read" marker).</summary>
+    private static int DetailsFound(PrescriptionDocument d) =>
+        d.Medicines.Count + (d.OcrData.DiagnosisList?.Count ?? 0) + (d.OcrData.LabTestsRequested?.Count ?? 0);
+
+    /// <summary>
+    /// Two scans (already known to share provider and patient phone) are the same prescription when
+    /// the page shows the same visit date and the doctors do not conflict. A scan with no readable
+    /// visit date is never matched, to avoid pairing different prescriptions of the same patient.
+    /// </summary>
+    private static bool IsSamePrescription(PrescriptionDocument a, string? aDoctor, PrescriptionDocument b, string? bDoctor)
+    {
+        var aDate = (a.OcrData.PatientInfo?.DateOfVisit ?? a.OcrData.PrescriptionDate)?.Trim();
+        var bDate = (b.OcrData.PatientInfo?.DateOfVisit ?? b.OcrData.PrescriptionDate)?.Trim();
+        if (string.IsNullOrEmpty(aDate) || aDate != bDate) return false;
+
+        var aDoc = DoctorKey(aDoctor ?? a.OcrData.DoctorInfo?.Name ?? a.OcrData.DoctorName);
+        var bDoc = DoctorKey(bDoctor ?? b.OcrData.DoctorInfo?.Name ?? b.OcrData.DoctorName);
+        return aDoc == null || bDoc == null || aDoc == bDoc;
+    }
+
+    /// <summary>"Dr. SANTHOSH MOHAN" → "santhoshmohan"; null when unknown or an OCR placeholder.</summary>
+    private static string? DoctorKey(string? name)
+    {
+        var cleaned = CleanName(name, 200);
+        if (cleaned == null) return null;
+        var letters = new string(cleaned.ToLowerInvariant().Where(char.IsLetter).ToArray());
+        if (letters.StartsWith("dr")) letters = letters[2..];
+        return letters.Length == 0 ? null : letters;
     }
 
     private static ProviderPrescriptionDetailsDto MapToDetails(ProviderPrescription row) => new()
@@ -547,12 +623,30 @@ public class PrescriptionScanService : IPrescriptionScanService
                 {
                     dto.MedicineCount = mongoDoc.Medicines.Count;
                     dto.PrescriptionDate = mongoDoc.OcrData.PrescriptionDate;
+                    dto.OcrQuality = mongoDoc.OcrData.OcrQuality;
+                    dto.DetailsFound = DetailsFound(mongoDoc);
                     _logger.LogDebug("Enriched prescription {SqlId} with {MedicineCount} medicines from MongoDB",
                         pp.Id, mongoDoc.Medicines.Count);
                 }
 
                 return dto;
             }).ToList();
+
+            // Step 5: count scans of the same prescription (same patient phone, visit date, doctor)
+            foreach (var samePhone in providerPrescriptions
+                         .Where(pp => !string.IsNullOrEmpty(pp.MongoDocumentId) && mongoDocs.ContainsKey(pp.MongoDocumentId))
+                         .GroupBy(pp => pp.PatientPhoneNo))
+            {
+                var group = samePhone.ToList();
+                if (group.Count < 2) continue;
+                foreach (var pp in group)
+                {
+                    var count = group.Count(other => IsSamePrescription(
+                        mongoDocs[pp.MongoDocumentId!], pp.DoctorName, mongoDocs[other.MongoDocumentId!], other.DoctorName));
+                    var dto = prescriptionList.First(d => d.SqlPrescriptionId == pp.Id);
+                    dto.ScanCount = Math.Max(1, count);
+                }
+            }
 
             return prescriptionList;
         }
