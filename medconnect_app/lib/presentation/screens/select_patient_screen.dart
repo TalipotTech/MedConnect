@@ -53,31 +53,26 @@ class SelectPatientScreen extends ConsumerWidget {
                     ref.read(patientListProvider.notifier).loadPatients();
                   },
                 ),
-                ElevatedButton.icon(
-                  onPressed: () => context.push('/patient/create'),
-                  icon: const Icon(Icons.add),
-                  label: const Text('New Patient'),
-                ),
               ],
             ),
+          ),
+          // Phone entry: opens the patient, registering them first when the phone is new.
+          _PhoneEntryBar(
+            onPatient: (patient) => _handlePatientSelection(context, patient, action),
           ),
           Expanded(
             child: patientsAsync.when(
         data: (patients) {
           if (patients.isEmpty) {
-            return Center(
+            return const Center(
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  const Icon(Icons.people_outline, size: 64, color: Colors.grey),
-                  const SizedBox(height: 16),
-                  const Text('No patients found'),
-                  const SizedBox(height: 16),
-                  ElevatedButton.icon(
-                    onPressed: () => context.push('/patient/create'),
-                    icon: const Icon(Icons.add),
-                    label: const Text('Create New Patient'),
-                  ),
+                  Icon(Icons.people_outline, size: 64, color: Colors.grey),
+                  SizedBox(height: 16),
+                  Text('No patients yet'),
+                  SizedBox(height: 8),
+                  Text('Enter the patient\'s phone number above to start.'),
                 ],
               ),
             );
@@ -175,6 +170,113 @@ class SelectPatientScreen extends ConsumerWidget {
         context.push('/consultation/capture/${patient.id}');
         break;
     }
+  }
+}
+
+/// Phone field for starting with any patient, registered or not. A new phone is registered
+/// automatically, with name, gender and date of birth taken from scanned prescriptions.
+class _PhoneEntryBar extends ConsumerStatefulWidget {
+  final void Function(PatientModel patient) onPatient;
+
+  const _PhoneEntryBar({required this.onPatient});
+
+  @override
+  ConsumerState<_PhoneEntryBar> createState() => _PhoneEntryBarState();
+}
+
+class _PhoneEntryBarState extends ConsumerState<_PhoneEntryBar> {
+  final _controller = TextEditingController();
+  bool _busy = false;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _start() async {
+    final phone = _controller.text.replaceAll(RegExp(r'\D'), '');
+    final messenger = ScaffoldMessenger.of(context);
+    if (phone.length < 10) {
+      messenger.showSnackBar(const SnackBar(content: Text('Enter a 10-digit phone number')));
+      return;
+    }
+    FocusScope.of(context).unfocus();
+    setState(() => _busy = true);
+    try {
+      final result = await ref.read(patientRepositoryProvider).findOrRegisterByPhone(phone);
+      if (!mounted) return;
+      final patient = result.patient;
+      if (result.created) {
+        ref.read(patientListProvider.notifier).loadPatients();
+        final name = patient.fullName;
+        messenger.showSnackBar(SnackBar(
+          content: Text(name == null
+              ? 'Registered new patient ${patient.patientCode ?? ''}'.trim()
+              : 'Registered $name (${patient.patientCode ?? patient.phone}) from scanned records'),
+        ));
+      }
+      _controller.clear();
+      widget.onPatient(patient);
+    } catch (e) {
+      if (!mounted) return;
+      messenger.showSnackBar(const SnackBar(
+        content: Text('Could not open the patient. Check the connection and try again.'),
+      ));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _controller,
+                  enabled: !_busy,
+                  keyboardType: TextInputType.phone,
+                  textInputAction: TextInputAction.go,
+                  onSubmitted: (_) => _start(),
+                  decoration: const InputDecoration(
+                    hintText: 'Patient phone number',
+                    prefixIcon: Icon(Icons.phone),
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              _busy
+                  ? const Padding(
+                      padding: EdgeInsets.all(8),
+                      child: SizedBox(
+                        width: 24,
+                        height: 24,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                    )
+                  : IconButton.filled(
+                      onPressed: _start,
+                      icon: const Icon(Icons.arrow_forward),
+                      tooltip: 'Start',
+                    ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'New phone numbers are registered automatically. Or pick a patient below.',
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Colors.grey[700]),
+          ),
+        ],
+      ),
+    );
   }
 }
 

@@ -77,6 +77,30 @@ class PatientRepository {
     return PatientLookupResult.fromJson(Map<String, dynamic>.from(response.data as Map));
   }
 
+  /// The registered patient for [phone]; registers one when there is none, filling name,
+  /// gender and date of birth from prescriptions scanned anywhere (left empty when unknown).
+  /// [created] is true when a new registration was made.
+  Future<({PatientModel patient, bool created})> findOrRegisterByPhone(String phone) async {
+    final lookup = await lookupByPhone(phone);
+    if (lookup.patient != null) return (patient: lookup.patient!, created: false);
+
+    final s = lookup.suggested;
+    final name = s?.fullName?.trim();
+    const placeholders = {'', 'unknown', 'n/a', 'na', 'patient'};
+    try {
+      final patient = await createPatient(PatientCreateRequest(
+        phone: phone,
+        fullName: name == null || placeholders.contains(name.toLowerCase()) ? null : name,
+        gender: s?.gender == 'Male' || s?.gender == 'Female' ? s!.gender : null,
+        dateOfBirth: s?.estimatedDateOfBirth,
+      ));
+      return (patient: patient, created: true);
+    } on PatientAlreadyExistsException catch (e) {
+      if (e.existing != null) return (patient: e.existing!, created: false);
+      rethrow;
+    }
+  }
+
   Future<PatientModel> updatePatient(int id, Map<String, dynamic> data) async {
     try {
       final response = await _apiClient.put(

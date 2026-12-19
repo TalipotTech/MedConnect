@@ -151,14 +151,6 @@ class _DoctorDashboardScreenState extends State<DoctorDashboardScreen> {
               children: [
                 _buildActionCard(
                   context,
-                  icon: Icons.person_add,
-                  title: 'New Patient',
-                  subtitle: 'Register new patient',
-                  color: Colors.blue,
-                  onTap: () => context.push('/patient/create'),
-                ),
-                _buildActionCard(
-                  context,
                   icon: Icons.camera_alt,
                   title: 'New Consultation',
                   subtitle: 'Capture & upload',
