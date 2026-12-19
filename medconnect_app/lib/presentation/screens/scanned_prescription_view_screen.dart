@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../data/models/prescription_models.dart';
 import '../../data/repositories/prescription_repository.dart';
 import '../../core/constants/api_constants.dart';
+import '../../core/network/api_error.dart';
 import 'medicine_info_dialog.dart';
 import '../widgets/scan_quality.dart';
 
@@ -437,6 +438,7 @@ class _ScannedPrescriptionViewScreenState
                                   ),
                                   style: ElevatedButton.styleFrom(
                                     backgroundColor: Colors.green,
+                                    foregroundColor: Colors.white,
                                     padding: const EdgeInsets.symmetric(vertical: 14),
                                   ),
                                 ),
@@ -455,6 +457,7 @@ class _ScannedPrescriptionViewScreenState
                                   label: const Text('Cancel Selection'),
                                   style: ElevatedButton.styleFrom(
                                     backgroundColor: Colors.grey,
+                                    foregroundColor: Colors.white,
                                   ),
                                 ),
                               ),
@@ -1125,7 +1128,7 @@ class _ScannedPrescriptionViewScreenState
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Refinement failed: ${e.toString()}'),
+            content: Text(friendlyApiError(e, fallback: "We couldn't refine this prescription. Please try again.")),
             backgroundColor: Colors.red,
             duration: const Duration(seconds: 5),
           ),
@@ -1176,7 +1179,7 @@ class _ScannedPrescriptionViewScreenState
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Refinement failed: ${e.toString()}'),
+            content: Text(friendlyApiError(e, fallback: "We couldn't refine this prescription. Please try again.")),
             backgroundColor: Colors.red,
             duration: const Duration(seconds: 5),
           ),

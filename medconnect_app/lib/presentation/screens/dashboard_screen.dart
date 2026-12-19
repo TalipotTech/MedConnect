@@ -138,6 +138,14 @@ class DashboardScreen extends ConsumerWidget {
                   color: Colors.pink,
                   onTap: () => context.go('/prescription/chat'),
                 ),
+                if (user?.role.toLowerCase() == 'admin')
+                  _ActionCard(
+                    icon: Icons.bug_report,
+                    title: 'Error Log',
+                    subtitle: 'Errors users hit',
+                    color: Colors.red,
+                    onTap: () => context.push('/admin/error-logs'),
+                  ),
               ],
             ),
             

@@ -20,6 +20,7 @@ import '../presentation/screens/diagnosis_suggestions_screen.dart';
 import '../presentation/screens/diagnosis_comparison_screen.dart';
 import '../presentation/screens/doctor/prescription/doctor_prescription_scan_screen.dart';
 import '../presentation/screens/doctor/prescription/doctor_prescription_view_screen.dart';
+import '../presentation/screens/admin/error_log_screen.dart';
 import '../presentation/screens/enhanced_medicine_detail_screen.dart';
 import '../screens/provider_scan_screen.dart';
 import '../screens/patient_scan_screen.dart';
@@ -122,6 +123,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/dashboard',
         builder: (context, state) => const DashboardScreen(), // Admin dashboard with all features
+      ),
+      GoRoute(
+        path: '/admin/error-logs',
+        builder: (context, state) => const ErrorLogScreen(),
       ),
       GoRoute(
         path: '/doctor-dashboard',

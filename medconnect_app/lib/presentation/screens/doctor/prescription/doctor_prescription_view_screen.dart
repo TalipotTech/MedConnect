@@ -5,6 +5,7 @@ import '../../../../data/repositories/doctor/doctor_prescription_repository.dart
 import '../../../../data/models/prescription_models.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/constants/api_constants.dart';
+import '../../../../core/network/api_error.dart';
 
 /// Doctor-specific prescription view screen
 /// Shows a prescription from advanced scanning.
@@ -93,7 +94,7 @@ class _DoctorPrescriptionViewScreenState
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Refinement failed: $e'),
+            content: Text(friendlyApiError(e, fallback: "We couldn't refine this prescription. Please try again.")),
             backgroundColor: Colors.red,
           ),
         );
@@ -170,7 +171,7 @@ class _DoctorPrescriptionViewScreenState
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Refinement failed: $e'),
+            content: Text(friendlyApiError(e, fallback: "We couldn't refine this prescription. Please try again.")),
             backgroundColor: Colors.red,
           ),
         );
