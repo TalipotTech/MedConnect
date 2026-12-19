@@ -8,7 +8,7 @@ namespace MedConnect.API.Controllers.Doctor;
 
 /// <summary>
 /// Doctor-specific prescription scanning and viewing controller
-/// Uses Claude Opus 4 for optimal accuracy and enhanced medicine analysis
+/// OCR uses the configured Gemini models; enhanced medicine analysis uses the configured advanced model
 /// Separated from pharmacy workflow for better code organization
 /// </summary>
 [ApiController]
@@ -29,7 +29,7 @@ public class DoctorPrescriptionsController : ControllerBase
 
     /// <summary>
     /// Doctor scans a patient's prescription
-    /// Uses Claude Opus 4 for high-accuracy OCR extraction
+    /// Uses the configured Gemini flash model for OCR extraction
     /// </summary>
     /// <param name="patientId">Patient ID from SQL database</param>
     /// <param name="consultationId">Optional consultation ID</param>
@@ -66,7 +66,7 @@ public class DoctorPrescriptionsController : ControllerBase
             await image.CopyToAsync(ms);
             var imageBytes = ms.ToArray();
 
-            // Process with Claude Opus 4
+            // Process with the configured OCR model
             var result = await _prescriptionService.ProcessDoctorScanAsync(
                 doctorId,
                 patientId,
@@ -78,7 +78,7 @@ public class DoctorPrescriptionsController : ControllerBase
             {
                 success = true,
                 data = result,
-                message = "Prescription scanned successfully using Claude Opus 4"
+                message = "Prescription scanned successfully"
             });
         }
         catch (ArgumentException ex)
@@ -160,7 +160,7 @@ public class DoctorPrescriptionsController : ControllerBase
     /// <summary>
     /// Refine a prescription's OCR data
     /// Can refine whole image or a selected region
-    /// Uses Claude Opus 4 for refinement
+    /// Uses the configured Gemini pro model for refinement
     /// </summary>
     /// <param name="prescriptionId">MongoDB prescription ID</param>
     /// <param name="request">Refinement request with optional region</param>
@@ -175,7 +175,7 @@ public class DoctorPrescriptionsController : ControllerBase
     {
         try
         {
-            _logger.LogInformation("Refining prescription {PrescriptionId} with Claude Opus 4",
+            _logger.LogInformation("Refining prescription {PrescriptionId}",
                 prescriptionId);
 
             var result = await _prescriptionService.RefinePrescriptionAsync(prescriptionId, request);
@@ -184,7 +184,7 @@ public class DoctorPrescriptionsController : ControllerBase
             {
                 success = true,
                 data = result,
-                message = "Prescription refined successfully using Claude Opus 4"
+                message = "Prescription refined successfully"
             });
         }
         catch (ArgumentException ex)

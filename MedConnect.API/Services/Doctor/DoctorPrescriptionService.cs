@@ -12,8 +12,8 @@ namespace MedConnect.API.Services.Doctor;
 
 /// <summary>
 /// Doctor-specific prescription service
-/// OCR: Gemini Flash 2.5 (scan) & Gemini Pro 2.5 (refinement) - same as pharmacy
-/// Medicine Info: Claude Opus 4 (via existing enhanced medicine endpoint)
+/// OCR: configured Gemini flash model (scan) and pro model (refinement), VertexAI:FlashModel / ProModel - same as pharmacy
+/// Medicine Info: configured advanced model (Prescriptions:EnhancedMedicineModel, via the enhanced medicine endpoint)
 /// </summary>
 public interface IDoctorPrescriptionService
 {
@@ -86,10 +86,10 @@ public class DoctorPrescriptionService : IDoctorPrescriptionService
             var imageUrl = await _storageService.UploadAsync(imageBytes, contentType, "prescriptions");
             _logger.LogInformation("Uploaded doctor prescription image to: {ImageUrl}", imageUrl);
 
-            // Extract data using Gemini Flash 2.5 (same as pharmacy workflow)
+            // Extract data using the configured Gemini flash model (same as pharmacy workflow)
             var ocrData = await _ocrService.ExtractPrescriptionDataAsync(imageBytes, contentType, _geminiClient.FlashModel);
-            _logger.LogInformation("OCR extraction completed with Gemini Flash 2.5, found {Count} medicines", 
-                ocrData.Medicines?.Count ?? 0);
+            _logger.LogInformation("OCR extraction completed with {Model}, found {Count} medicines",
+                _geminiClient.FlashModel, ocrData.Medicines?.Count ?? 0);
 
             // Parse medicines
             var medicines = ParseMedicinesFromOcr(ocrData);
@@ -112,7 +112,7 @@ public class DoctorPrescriptionService : IDoctorPrescriptionService
             await _prescriptions.InsertOneAsync(prescription);
             _logger.LogInformation("Doctor prescription saved with ID: {PrescriptionId}", prescription.Id);
 
-            // Enrich medicines with enhanced analysis asynchronously (uses Claude Opus 4)
+            // Enrich medicines with enhanced analysis asynchronously (configured advanced model)
             _ = Task.Run(async () =>
             {
                 try
@@ -198,7 +198,7 @@ public class DoctorPrescriptionService : IDoctorPrescriptionService
     {
         try
         {
-            _logger.LogInformation("Starting prescription refinement for {PrescriptionId} using Claude Opus 4", 
+            _logger.LogInformation("Starting prescription refinement for {PrescriptionId}", 
                 prescriptionId);
 
             // Get existing prescription
@@ -260,7 +260,7 @@ public class DoctorPrescriptionService : IDoctorPrescriptionService
                 imageToProcess = fullImageBytes;
             }
 
-            // Extract with Gemini Pro 2.5 (refinement model - same as pharmacy)
+            // Extract with the configured Gemini pro model (refinement model - same as pharmacy)
             var model = refineRequest.UseGeminiPro ? _geminiClient.ProModel : _geminiClient.FlashModel;
             _logger.LogInformation("Calling OCR service with model: {Model}, Image size: {Size} bytes", model, imageToProcess.Length);
             
@@ -288,8 +288,8 @@ public class DoctorPrescriptionService : IDoctorPrescriptionService
                 ["refinementType"] = isRegionRefinement ? "selection" : "wholeImage",
                 ["extractedMedicines"] = refinedMedicines,
                 ["notes"] = isRegionRefinement
-                    ? "Refined selected region using Claude Opus 4"
-                    : "Refined whole image using Claude Opus 4"
+                    ? $"Refined selected region using {model}"
+                    : $"Refined whole image using {model}"
             };
 
             if (isRegionRefinement && !string.IsNullOrEmpty(croppedImageUrl))
@@ -427,7 +427,7 @@ Important:
         var doc = new OcrDataDocument
         {
             RawText = "",
-            Confidence = 0.90, // Claude Opus 4 has high confidence
+            Confidence = 0.90,
             Notes = ocrData.AdditionalInstructions,
             DocumentType = ocrData.DocumentType,
             ConfidenceNotes = ocrData.ConfidenceNotes,
