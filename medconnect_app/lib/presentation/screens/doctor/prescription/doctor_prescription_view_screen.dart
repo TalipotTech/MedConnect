@@ -32,6 +32,11 @@ class _DoctorPrescriptionViewScreenState
   bool _isRefining = false;
   Offset? _selectionStart;
   Offset? _selectionEnd;
+  // The image's own pixel size and the size of the box it is drawn in: the API crops in image
+  // pixels, so a region drawn on screen is converted before it is sent.
+  Size? _imageSize;
+  Size? _imageBoxSize;
+  String? _watchedImageUrl;
 
   @override
   void initState() {
@@ -99,6 +104,39 @@ class _DoctorPrescriptionViewScreenState
     }
   }
 
+  void _watchImageSize(String url) {
+    if (_watchedImageUrl == url) return;
+    _watchedImageUrl = url;
+    NetworkImage(url).resolve(const ImageConfiguration()).addListener(
+      ImageStreamListener((info, _) {
+        _imageSize = Size(info.image.width.toDouble(), info.image.height.toDouble());
+      }),
+    );
+  }
+
+  /// Converts a region drawn over the image viewer into image pixels, allowing for the
+  /// BoxFit.contain letterbox and any zoom or pan in the viewer.
+  RegionRect _regionInImagePixels(Rect drawn) {
+    final image = _imageSize;
+    final box = _imageBoxSize;
+    if (image == null || box == null || box.isEmpty) {
+      return RegionRect(x: drawn.left, y: drawn.top, width: drawn.width, height: drawn.height);
+    }
+    final fitted = applyBoxFit(BoxFit.contain, image, box);
+    final shown = Alignment.center.inscribe(fitted.destination, Offset.zero & box);
+    final scene = Rect.fromPoints(
+      _transformationController.toScene(drawn.topLeft),
+      _transformationController.toScene(drawn.bottomRight),
+    ).intersect(shown);
+    final scale = image.width / shown.width;
+    return RegionRect(
+      x: (scene.left - shown.left) * scale,
+      y: (scene.top - shown.top) * scale,
+      width: scene.width.clamp(0, double.infinity) * scale,
+      height: scene.height.clamp(0, double.infinity) * scale,
+    );
+  }
+
   Future<void> _refineSelectedRegion() async {
     if (_selectedRegion == null) return;
 
@@ -110,12 +148,7 @@ class _DoctorPrescriptionViewScreenState
       final repository = DoctorPrescriptionRepository(ApiClient());
       await repository.refinePrescription(
         prescriptionId: widget.prescriptionId,
-        region: RegionRect(
-          x: _selectedRegion!.left,
-          y: _selectedRegion!.top,
-          width: _selectedRegion!.width,
-          height: _selectedRegion!.height,
-        ),
+        region: _regionInImagePixels(_selectedRegion!),
       );
 
       if (mounted) {
@@ -277,32 +310,50 @@ class _DoctorPrescriptionViewScreenState
               ],
             ),
           ),
-          GestureDetector(
-            onPanStart: _isSelectionMode ? _onPanStart : null,
-            onPanUpdate: _isSelectionMode ? _onPanUpdate : null,
-            onPanEnd: _isSelectionMode ? _onPanEnd : null,
-            child: Stack(
-              children: [
-                InteractiveViewer(
-                  transformationController: _transformationController,
-                  minScale: 0.5,
-                  maxScale: 4.0,
-                  child: Image.network(
-                    _getProxyImageUrl(prescription.imageUrl),
-                    fit: BoxFit.contain,
-                    loadingBuilder: (context, child, loadingProgress) {
-                      if (loadingProgress == null) return child;
-                      return const Center(child: CircularProgressIndicator());
-                    },
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final imageUrl = _getProxyImageUrl(prescription.imageUrl);
+              _watchImageSize(imageUrl);
+              return Stack(
+                children: [
+                  InteractiveViewer(
+                    transformationController: _transformationController,
+                    minScale: 0.5,
+                    maxScale: 4.0,
+                    child: Image.network(
+                      imageUrl,
+                      fit: BoxFit.contain,
+                      loadingBuilder: (context, child, loadingProgress) {
+                        if (loadingProgress == null) return child;
+                        return const Center(child: CircularProgressIndicator());
+                      },
+                    ),
                   ),
-                ),
-                if (_selectedRegion != null)
-                  CustomPaint(
-                    painter: _SelectionPainter(_selectedRegion!),
-                    size: Size.infinite,
+                  // In selection mode this layer sits over the viewer, so a drag draws a region
+                  // instead of panning the image.
+                  Positioned.fill(
+                    child: Builder(builder: (context) {
+                      final overlay = CustomPaint(
+                        painter: _selectedRegion != null ? _SelectionPainter(_selectedRegion!) : null,
+                        child: const SizedBox.expand(),
+                      );
+                      if (!_isSelectionMode) return IgnorePointer(child: overlay);
+                      return GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onPanStart: _onPanStart,
+                        onPanUpdate: _onPanUpdate,
+                        onPanEnd: (details) {
+                          final box = context.findRenderObject() as RenderBox?;
+                          if (box != null) _imageBoxSize = box.size;
+                          _onPanEnd(details);
+                        },
+                        child: overlay,
+                      );
+                    }),
                   ),
-              ],
-            ),
+                ],
+              );
+            },
           ),
         ],
       ),
