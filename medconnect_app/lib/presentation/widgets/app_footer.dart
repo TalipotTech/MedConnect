@@ -34,11 +34,6 @@ class AppFooter extends StatelessWidget {
                 onTap: () => context.go('/patients'),
               ),
               _FooterLink(
-                label: 'New Patient',
-                icon: Icons.person_add,
-                onTap: () => context.go('/patient/create'),
-              ),
-              _FooterLink(
                 label: 'New Consultation',
                 icon: Icons.camera_alt,
                 onTap: () => context.go('/patient/select'),

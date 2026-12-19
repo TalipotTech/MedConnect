@@ -62,9 +62,6 @@ class AppHeader extends ConsumerWidget implements PreferredSizeWidget {
               case 'dashboard':
                 context.go('/dashboard');
                 break;
-              case 'new_patient':
-                context.go('/patient/create');
-                break;
               case 'new_consultation':
                 context.go('/patient/select');
                 break;
@@ -85,14 +82,6 @@ class AppHeader extends ConsumerWidget implements PreferredSizeWidget {
               child: ListTile(
                 leading: Icon(Icons.dashboard),
                 title: Text('Dashboard'),
-                contentPadding: EdgeInsets.zero,
-              ),
-            ),
-            const PopupMenuItem(
-              value: 'new_patient',
-              child: ListTile(
-                leading: Icon(Icons.person_add),
-                title: Text('New Patient'),
                 contentPadding: EdgeInsets.zero,
               ),
             ),

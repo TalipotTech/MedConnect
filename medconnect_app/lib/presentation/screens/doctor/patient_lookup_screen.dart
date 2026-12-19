@@ -28,7 +28,8 @@ bool isPlaceholderName(String? name) {
 
 /// Doctor's patient dashboard: search by phone, then see the registered patient (with patient
 /// ID), latest vitals, prescriptions scanned at any facility, lab results and consultations.
-/// When the phone isn't registered yet, "Create patient" opens the form pre-filled from scans.
+/// When the phone isn't registered yet, "New consultation" registers the patient (details
+/// filled from scans) and opens the consultation.
 class PatientLookupScreen extends ConsumerStatefulWidget {
   final String? initialPhone;
 
@@ -71,12 +72,31 @@ class _PatientLookupScreenState extends ConsumerState<PatientLookupScreen> {
     });
   }
 
-  Future<void> _createPatient(PatientLookupResult result) async {
-    final created = await context.push<PatientModel>(
-      '/patient/create',
-      extra: CreatePatientArgs(phone: result.phone, suggestion: result.suggested),
-    );
-    if (created != null && mounted) _search();
+  bool _registering = false;
+
+  /// Registers the phone (name, gender and date of birth from scans), then opens a consultation.
+  Future<void> _registerAndConsult(PatientLookupResult result) async {
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _registering = true);
+    try {
+      final r = await ref.read(patientRepositoryProvider).findOrRegisterByPhone(result.phone);
+      if (!mounted) return;
+      ref.invalidate(patientListProvider);
+      if (r.created) {
+        messenger.showSnackBar(SnackBar(
+          content: Text('Registered ${r.patient.fullName ?? 'new patient'} (${r.patient.patientCode ?? r.patient.phone})'),
+        ));
+      }
+      _search(); // the card now shows the registered patient
+      await context.push('/consultation/capture/${r.patient.id}');
+    } catch (e) {
+      if (!mounted) return;
+      messenger.showSnackBar(const SnackBar(
+        content: Text('Could not register the patient. Check the connection and try again.'),
+      ));
+    } finally {
+      if (mounted) setState(() => _registering = false);
+    }
   }
 
   Future<void> _editPatient(PatientLookupResult result) async {
@@ -331,7 +351,7 @@ class _PatientLookupScreenState extends ConsumerState<PatientLookupScreen> {
               if (s.source != null)
                 Text('From ${s.source}', style: TextStyle(fontSize: 12, color: Colors.grey[700])),
               const SizedBox(height: 4),
-              Text('These details will be filled in for you. Check them before saving.',
+              Text('These details are saved when you start the consultation. You can edit them later.',
                   style: TextStyle(fontSize: 12, color: Colors.grey[700])),
             ] else
               Text(result.hasAnyData
@@ -339,9 +359,11 @@ class _PatientLookupScreenState extends ConsumerState<PatientLookupScreen> {
                   : 'Nothing is on record for this number yet.'),
             const SizedBox(height: 8),
             FilledButton.icon(
-              onPressed: () => _createPatient(result),
-              icon: const Icon(Icons.person_add, size: 18),
-              label: const Text('Create patient'),
+              onPressed: _registering ? null : () => _registerAndConsult(result),
+              icon: _registering
+                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.camera_alt, size: 18),
+              label: const Text('New consultation'),
             ),
           ],
         ),

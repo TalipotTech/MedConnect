@@ -39,15 +39,23 @@ class PatientListScreen extends ConsumerWidget {
             child: Row(
               children: [
                 Expanded(
-                  child: Text(
-                    'My Patients',
-                    style: Theme.of(context).textTheme.headlineSmall,
+                  // On phones the button moves under the title instead of squeezing it.
+                  child: Wrap(
+                    spacing: 12,
+                    runSpacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        'My Patients',
+                        style: Theme.of(context).textTheme.headlineSmall,
+                      ),
+                      ElevatedButton.icon(
+                        onPressed: () => context.push('/patient/select'),
+                        icon: const Icon(Icons.camera_alt),
+                        label: const Text('New Consultation'),
+                      ),
+                    ],
                   ),
-                ),
-                ElevatedButton.icon(
-                  onPressed: () => context.push('/patient/create'),
-                  icon: const Icon(Icons.add),
-                  label: const Text('New Patient'),
                 ),
                 const SizedBox(width: 8),
                 IconButton(
@@ -72,9 +80,9 @@ class PatientListScreen extends ConsumerWidget {
                   const Text('No patients found'),
                   const SizedBox(height: 16),
                   ElevatedButton.icon(
-                    onPressed: () => context.push('/patient/create'),
-                    icon: const Icon(Icons.add),
-                    label: const Text('Create New Patient'),
+                    onPressed: () => context.push('/patient/select'),
+                    icon: const Icon(Icons.camera_alt),
+                    label: const Text('New Consultation'),
                   ),
                 ],
               ),

@@ -69,13 +69,6 @@ class DashboardScreen extends ConsumerWidget {
               crossAxisSpacing: 16,
               children: [
                 _ActionCard(
-                  icon: Icons.person_add,
-                  title: 'New Patient',
-                  subtitle: 'Register new patient',
-                  color: Colors.blue,
-                  onTap: () => context.go('/patient/create'),
-                ),
-                _ActionCard(
                   icon: Icons.camera_alt,
                   title: 'New Consultation',
                   subtitle: 'Capture & upload',
