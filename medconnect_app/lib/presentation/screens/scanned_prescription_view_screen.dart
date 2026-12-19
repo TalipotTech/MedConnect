@@ -31,7 +31,12 @@ class _ScannedPrescriptionViewScreenState
   Offset? _selectionStart;
   Offset? _selectionEnd;
   String? _dragHandle; // 'move', 'tl', 'tr', 'bl', 'br' for top-left, top-right, bottom-left, bottom-right
-  String _refinementMessage = 'Refining with Gemini 2.5 Pro...';
+  String _refinementMessage = 'Refining with advanced scanning...';
+  // The selection is drawn over the image area; the API crops in image pixels, so it is
+  // converted using the image's own size and the area's size before it is sent.
+  final GlobalKey _imageAreaKey = GlobalKey();
+  Size? _imageSize;
+  String? _watchedImageUrl;
 
   @override
   void initState() {
@@ -58,6 +63,38 @@ class _ScannedPrescriptionViewScreenState
     // Use local API endpoint for image proxy
     final baseUrlWithoutApi = ApiConstants.apiOrigin; // suffix-only strip (Railway host starts with "api")
     return '$baseUrlWithoutApi/api/images/prescription/$imageId';
+  }
+
+  void _watchImageSize(String url) {
+    if (_watchedImageUrl == url) return;
+    _watchedImageUrl = url;
+    NetworkImage(url).resolve(const ImageConfiguration()).addListener(
+      ImageStreamListener((info, _) {
+        _imageSize = Size(info.image.width.toDouble(), info.image.height.toDouble());
+      }),
+    );
+  }
+
+  /// Converts a region drawn over the image area into image pixels, allowing for the
+  /// BoxFit.contain letterbox and any zoom or pan in the viewer.
+  Rect _regionInImagePixels(Rect drawn) {
+    final image = _imageSize;
+    final box = (_imageAreaKey.currentContext?.findRenderObject() as RenderBox?)?.size;
+    if (image == null || box == null || box.isEmpty) return drawn;
+    final fitted = applyBoxFit(BoxFit.contain, image, box);
+    final shown = Alignment.center.inscribe(fitted.destination, Offset.zero & box);
+    final scene = Rect.fromPoints(
+      _transformationController.toScene(drawn.topLeft),
+      _transformationController.toScene(drawn.bottomRight),
+    ).intersect(shown);
+    if (scene.isEmpty) return Rect.zero;
+    final scale = image.width / shown.width;
+    return Rect.fromLTWH(
+      (scene.left - shown.left) * scale,
+      (scene.top - shown.top) * scale,
+      scene.width * scale,
+      scene.height * scale,
+    );
   }
 
   String _getRefinementImageUrl(String imageUrl) {
@@ -150,8 +187,11 @@ class _ScannedPrescriptionViewScreenState
                     children: [
                       Padding(
                         padding: const EdgeInsets.all(12),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        // Wrap, so on a phone the buttons move under the title instead of
+                        // running off the edge (Rescan and Select Region were unreachable).
+                        child: Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
                             const Text(
                               'Prescription Image',
@@ -161,6 +201,7 @@ class _ScannedPrescriptionViewScreenState
                               ),
                             ),
                             Row(
+                              mainAxisSize: MainAxisSize.min,
                               children: [
                                 IconButton(
                                   icon: const Icon(Icons.zoom_in),
@@ -222,7 +263,12 @@ class _ScannedPrescriptionViewScreenState
                           ],
                         ),
                       ),
+                      Builder(builder: (context) {
+                        _watchImageSize(_getProxyImageUrl(prescription.imageUrl));
+                        return const SizedBox.shrink();
+                      }),
                       Stack(
+                        key: _imageAreaKey,
                         children: [
                           InteractiveViewer(
                             transformationController: _transformationController,
@@ -386,7 +432,7 @@ class _ScannedPrescriptionViewScreenState
                                   onPressed: _isRefining ? null : () => _refineSelectedRegion(prescription),
                                   icon: const Icon(Icons.crop, size: 20),
                                   label: const Text(
-                                    'Refine Selection with Gemini 2.5 Pro',
+                                    'Refine Selection with Advanced Scanning',
                                     style: TextStyle(fontSize: 14),
                                   ),
                                   style: ElevatedButton.styleFrom(
@@ -1046,7 +1092,7 @@ class _ScannedPrescriptionViewScreenState
   Future<void> _refineWholeImage() async {
     setState(() {
       _isRefining = true;
-      _refinementMessage = 'Rescanning whole prescription with Gemini 2.5 Pro...';
+      _refinementMessage = 'Rescanning whole prescription with advanced scanning...';
     });
 
     try {
@@ -1097,21 +1143,21 @@ class _ScannedPrescriptionViewScreenState
 
     setState(() {
       _isRefining = true;
-      _refinementMessage = 'Refining selected region with Gemini 2.5 Pro...';
+      _refinementMessage = 'Refining selected region with advanced scanning...';
     });
 
     try {
       final repository = ref.read(prescriptionRepositoryProvider);
       final result = await repository.refinePrescriptionOcr(
         prescriptionId: widget.prescriptionId,
-        region: _selectedRegion!,
+        region: _regionInImagePixels(_selectedRegion!),
         useGeminiPro: true,
       );
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('Refinement completed with Gemini 2.5 Pro!'),
+            content: Text('Refinement completed with advanced scanning!'),
             backgroundColor: Colors.green,
             duration: Duration(seconds: 2),
           ),
