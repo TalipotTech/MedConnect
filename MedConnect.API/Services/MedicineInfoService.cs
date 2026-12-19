@@ -364,7 +364,15 @@ IMPORTANT: Output ONLY valid, complete JSON. No markdown, no code blocks, no ext
 
                 // Details made by another model (e.g. the earlier Haiku default) are fetched again with
                 // the current one and saved as a new version.
-                if (cachedData != null && !string.Equals(cachedData.ModelVersion, modelConfig.Name, StringComparison.OrdinalIgnoreCase))
+                // Details made from the earlier mismatched prompt have no dosageByAge (the Dosage tab) and
+                // are fetched again too.
+                if (cachedData != null && !cachedData.Data.Contains("dosageByAge"))
+                {
+                    _logger.LogInformation("Cached data for {MedicineName} v{Version} lacks dosageByAge; fetching again",
+                        medicineName, cachedData.Version);
+                    cachedData = null;
+                }
+                else if (cachedData != null && !string.Equals(cachedData.ModelVersion, modelConfig.Name, StringComparison.OrdinalIgnoreCase))
                 {
                     _logger.LogInformation("Cached data for {MedicineName} was made by {CachedModel}; fetching with {Model}",
                         medicineName, string.IsNullOrWhiteSpace(cachedData.ModelVersion) ? cachedData.Source : cachedData.ModelVersion, modelConfig.Name);
@@ -379,8 +387,14 @@ IMPORTANT: Output ONLY valid, complete JSON. No markdown, no code blocks, no ext
                         (DateTime.UtcNow - cachedData.CreatedAt).Days);
 
                     // Convert BsonDocument back to EnhancedMedicineInfoResponse
+                    // Same lenient options as a fresh reply, so cached and fresh details read the same fields.
                     var jsonString = cachedData.Data.ToJson();
-                    var response = JsonSerializer.Deserialize<EnhancedMedicineInfoResponse>(jsonString);
+                    var response = JsonSerializer.Deserialize<EnhancedMedicineInfoResponse>(jsonString, new JsonSerializerOptions
+                    {
+                        PropertyNameCaseInsensitive = true,
+                        AllowTrailingCommas = true,
+                        ReadCommentHandling = JsonCommentHandling.Skip
+                    });
                     
                     if (response != null)
                     {
