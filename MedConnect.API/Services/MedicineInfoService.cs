@@ -29,6 +29,10 @@ public class MedicineInfoService : IMedicineInfoService
     // Model for the basic medicine-info call: same key and fallback ClaudeAiService uses by default
     // (Claude:Model, env Claude__Model), read here so the cache/DataSource label names the real model.
     private readonly string _basicModelName;
+    // Model tier for the enhanced (8-tab) medicine details shown to doctors and pharmacists:
+    // Prescriptions:EnhancedMedicineModel = ClaudeOpus (default) | ClaudeSonnet | ClaudeHaiku | GeminiPro | GeminiFlash.
+    // The model id itself comes from the catalog (Claude:Models:Opus:Name etc.).
+    private readonly AiModelType _enhancedModelType;
 
     public MedicineInfoService(
         IClaudeAiService claudeService,
@@ -41,6 +45,9 @@ public class MedicineInfoService : IMedicineInfoService
         IConfiguration configuration)
     {
         _basicModelName = configuration["Claude:Model"] ?? "claude-haiku-4-5";
+        _enhancedModelType = Enum.TryParse<AiModelType>(configuration["Prescriptions:EnhancedMedicineModel"], true, out var enhanced)
+            ? enhanced
+            : AiModelType.ClaudeOpus;
         _claudeService = claudeService;
         _geminiService = geminiService;
         _modelConfigService = modelConfigService;
@@ -343,8 +350,8 @@ IMPORTANT: Output ONLY valid, complete JSON. No markdown, no code blocks, no ext
     {
         try
         {
-            // Default to ClaudeHaiku if no model specified
-            var selectedModel = modelType ?? AiModelType.ClaudeHaiku;
+            // Default to the configured advanced model (Prescriptions:EnhancedMedicineModel)
+            var selectedModel = modelType ?? _enhancedModelType;
             var modelConfig = _modelConfigService.GetModelConfig(selectedModel);
             
             _logger.LogInformation("Fetching enhanced medicine information for {MedicineName} using {Model} (forceRefresh: {ForceRefresh})", 
@@ -354,6 +361,15 @@ IMPORTANT: Output ONLY valid, complete JSON. No markdown, no code blocks, no ext
             if (!forceRefresh)
             {
                 var cachedData = await _enhancedCacheRepository.GetCurrentVersionAsync(medicineName);
+
+                // Details made by another model (e.g. the earlier Haiku default) are fetched again with
+                // the current one and saved as a new version.
+                if (cachedData != null && !string.Equals(cachedData.ModelVersion, modelConfig.Name, StringComparison.OrdinalIgnoreCase))
+                {
+                    _logger.LogInformation("Cached data for {MedicineName} was made by {CachedModel}; fetching with {Model}",
+                        medicineName, string.IsNullOrWhiteSpace(cachedData.ModelVersion) ? cachedData.Source : cachedData.ModelVersion, modelConfig.Name);
+                    cachedData = null;
+                }
                 
                 if (cachedData != null && !await _enhancedCacheRepository.IsDataExpiredAsync(medicineName))
                 {

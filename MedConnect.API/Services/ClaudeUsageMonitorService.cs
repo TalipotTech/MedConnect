@@ -20,7 +20,8 @@ public class ClaudeUsageMonitorService : IClaudeUsageMonitorService
     {
         { "claude-haiku-4-5", (1.00m, 5.00m) },                // current Haiku tier
         { "claude-sonnet-4-6", (3.00m, 15.00m) },              // current Sonnet tier
-        { "claude-opus-4-8", (5.00m, 25.00m) },                // current Opus tier
+        { "claude-opus-5-5", (4.00m, 20.00m) },                // current Opus tier
+        { "claude-opus-4-8", (5.00m, 25.00m) },                // previous Opus tier
         { "claude-3-5-sonnet-20240620", (3.00m, 15.00m) },     // $3 input, $15 output per 1M tokens
         { "claude-3-5-sonnet-20241022", (3.00m, 15.00m) },     // $3 input, $15 output per 1M tokens
         { "claude-3-5-haiku-20241022", (1.00m, 5.00m) },       // $1 input, $5 output per 1M tokens

@@ -17,12 +17,13 @@ public interface IAiModelConfigService
 /// </summary>
 public class AiModelConfigService : IAiModelConfigService
 {
-    // Current Claude model IDs (verified 2026-08-17 against the Anthropic model catalog).
+    // Current Claude model IDs (verified 2026-08-17 against the Anthropic model catalog;
+    // Opus updated to claude-opus-5-5 on 2026-12-19, the current Opus in the model overview).
     // The previous catalog (claude-3-haiku-20240307 / claude-3-sonnet-20240229 / claude-3-opus-20240229)
     // pointed at retired models and every Claude call 404'd.
     private const string DefaultHaikuModel = "claude-haiku-4-5";
     private const string DefaultSonnetModel = "claude-sonnet-4-6";
-    private const string DefaultOpusModel = "claude-opus-4-8";
+    private const string DefaultOpusModel = "claude-opus-5-5";
     private const int DefaultClaudeMaxTokens = 8192; // conservative for cost; all three tiers support far more
 
     private readonly Dictionary<AiModelType, ModelConfig> _modelConfigs;
@@ -46,7 +47,7 @@ public class AiModelConfigService : IAiModelConfigService
             {
                 AiModelType.ClaudeOpus, ClaudeFromConfig(configuration, "Opus",
                     DefaultOpusModel,
-                    "Highest quality ($5/$25 per 1M tokens)",
+                    "Highest quality ($4/$20 per 1M tokens)",
                     useSimplifiedPrompt: false)
             },
             {
