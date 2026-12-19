@@ -105,16 +105,16 @@ IMPORTANT RULES:
 6. Return ONLY valid JSON, no markdown formatting
 7. Include dosing for different age groups relevant to Indian medical practice";
 
-            var requestBody = new
+            var requestBody = new Dictionary<string, object>
             {
-                model = _modelName,
-                max_tokens = 4096,
-                temperature = 0.3,
-                messages = new[]
+                ["model"] = _modelName,
+                ["max_tokens"] = 4096,
+                ["messages"] = new[]
                 {
                     new { role = "user", content = prompt }
                 }
             };
+            if (AcceptsTemperature(_modelName)) requestBody["temperature"] = 0.3;
 
             var jsonContent = JsonSerializer.Serialize(requestBody);
             var httpContent = new StringContent(jsonContent, Encoding.UTF8, "application/json");
@@ -136,7 +136,7 @@ IMPORTANT RULES:
                     _modelName);
             }
 
-            var responseText = claudeResponse?.Content?.FirstOrDefault()?.Text ?? "";
+            var responseText = ReplyText(claudeResponse);
 
             // Clean response (remove markdown if present)
             responseText = responseText.Replace("```json", "").Replace("```", "").Trim();
@@ -222,14 +222,14 @@ Keep responses concise (2-3 paragraphs) unless asked for detailed information.";
                 return "Error: No message provided";
             }
 
-            var requestBody = new
+            var requestBody = new Dictionary<string, object>
             {
-                model = modelName,
-                max_tokens = maxTokens,
-                temperature = 0.7,
-                system = fullSystemPrompt,
-                messages = messages.ToArray()
+                ["model"] = modelName,
+                ["max_tokens"] = maxTokens,
+                ["system"] = fullSystemPrompt,
+                ["messages"] = messages.ToArray()
             };
+            if (AcceptsTemperature(modelName)) requestBody["temperature"] = 0.7;
 
             var jsonContent = JsonSerializer.Serialize(requestBody);
             var httpContent = new StringContent(jsonContent, Encoding.UTF8, "application/json");
@@ -255,11 +255,12 @@ Keep responses concise (2-3 paragraphs) unless asked for detailed information.";
                 _usageMonitor.RecordUsage(
                     claudeResponse.Usage.InputTokens,
                     claudeResponse.Usage.OutputTokens,
-                    _modelName);
+                    modelName);
             }
 
-            var responseText = claudeResponse?.Content?.FirstOrDefault()?.Text 
-                ?? "I apologize, but I couldn't generate a response. Please try again.";
+            var responseText = ReplyText(claudeResponse);
+            if (string.IsNullOrEmpty(responseText))
+                responseText = "I apologize, but I couldn't generate a response. Please try again.";
 
             return responseText;
         }
@@ -269,6 +270,26 @@ Keep responses concise (2-3 paragraphs) unless asked for detailed information.";
             return "I apologize, but I encountered an error. Please try your question again.";
         }
     }
+
+    /// <summary>
+    /// Claude Opus 4.7 and later, and every 5-series model, reject temperature/top_p/top_k with a 400.
+    /// Only the older models that accept it get it.
+    /// </summary>
+    private static bool AcceptsTemperature(string model) => TemperatureModels.IsMatch(model);
+
+    // claude-3*, claude-haiku-4*, claude-sonnet-4*, and claude-opus-4 up to 4.6 (bare or dated IDs).
+    private static readonly System.Text.RegularExpressions.Regex TemperatureModels = new(
+        @"^claude-(3|haiku-4|sonnet-4|opus-4(-[0-6])?($|-\d{8}))",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    /// <summary>
+    /// The reply's text. Current models (e.g. Opus 5.5) start with thinking blocks, so pick the
+    /// blocks whose type is "text" instead of reading the first block.
+    /// </summary>
+    private static string ReplyText(ClaudeApiResponse? response) =>
+        string.Concat(response?.Content?
+            .Where(b => b.Type is null or "text")
+            .Select(b => b.Text ?? "") ?? Enumerable.Empty<string>());
 
     // Helper classes for API communication
     private class ClaudeApiResponse
@@ -282,6 +303,9 @@ Keep responses concise (2-3 paragraphs) unless asked for detailed information.";
 
     private class ContentBlock
     {
+        [JsonPropertyName("type")]
+        public string? Type { get; set; }
+
         [JsonPropertyName("text")]
         public string? Text { get; set; }
     }
