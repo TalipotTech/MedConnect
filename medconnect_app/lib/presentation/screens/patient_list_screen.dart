@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/providers/patient_provider.dart';
 import '../../data/models/patient_model.dart';
-import 'consultation_history_screen.dart';
 import '../widgets/app_layout.dart';
 import '../widgets/breadcrumbs.dart';
 
@@ -142,15 +141,9 @@ class PatientListScreen extends ConsumerWidget {
               title: const Text('View History'),
               onTap: () {
                 Navigator.pop(context);
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => ConsultationHistoryScreen(
-                      patientId: patient.id,
-                      patientName: patient.fullName ?? patient.phone,
-                    ),
-                  ),
-                );
+                // The patient dashboard: prescriptions scanned at any facility, vitals,
+                // lab results and consultations (not only this doctor's consultations).
+                context.push('/doctor/patient-lookup', extra: patient.phone);
               },
             ),
             ListTile(
