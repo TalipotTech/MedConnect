@@ -20,6 +20,7 @@ public interface IDoctorPrescriptionService
     Task<ScannedPrescriptionResponse> ProcessDoctorScanAsync(long doctorId, long patientId, long? consultationId, byte[] imageBytes, string contentType);
     Task<ScannedPrescriptionResponse> GetPrescriptionByIdAsync(string prescriptionId);
     Task<List<ScannedPrescriptionListItemDto>> GetDoctorPrescriptionsAsync(long doctorId);
+    Task<List<ScannedPrescriptionListItemDto>> GetPatientDoctorScansAsync(long patientId);
     Task<ScannedPrescriptionResponse> RefinePrescriptionAsync(string prescriptionId, RefineRegionRequest refineRequest);
 }
 
@@ -179,6 +180,26 @@ public class DoctorPrescriptionService : IDoctorPrescriptionService
 
         _logger.LogInformation("Found {Count} prescriptions for doctor {DoctorId}", 
             prescriptions.Count, doctorId);
+
+        return prescriptions.Select(p => new ScannedPrescriptionListItemDto
+        {
+            Id = p.Id!,
+            DoctorName = p.OcrData.DoctorName,
+            PrescriptionDate = p.OcrData.PrescriptionDate,
+            MedicineCount = p.Medicines.Count,
+            Status = p.Status,
+            ImageUrl = p.ImageUrl ?? "",
+            CreatedAt = p.CreatedAt
+        }).ToList();
+    }
+
+    /// <summary>Doctor scans of one patient (any doctor), newest first; the patient's Prescriptions list shows them.</summary>
+    public async Task<List<ScannedPrescriptionListItemDto>> GetPatientDoctorScansAsync(long patientId)
+    {
+        var prescriptions = await _prescriptions
+            .Find(p => p.PatientId == patientId)
+            .SortByDescending(p => p.CreatedAt)
+            .ToListAsync();
 
         return prescriptions.Select(p => new ScannedPrescriptionListItemDto
         {

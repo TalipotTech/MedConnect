@@ -129,6 +129,18 @@ public class DoctorPrescriptionsController : ControllerBase
     }
 
     /// <summary>
+    /// Doctor scans of one patient, by any doctor (the patient's Prescriptions list shows them)
+    /// </summary>
+    [HttpGet("patient/{patientId:long}")]
+    [Authorize(Roles = "Doctor,Admin")]
+    [ProducesResponseType(typeof(List<ScannedPrescriptionListItemDto>), 200)]
+    public async Task<IActionResult> GetPatientScans(long patientId)
+    {
+        var prescriptions = await _prescriptionService.GetPatientDoctorScansAsync(patientId);
+        return Ok(new { success = true, data = prescriptions, count = prescriptions.Count });
+    }
+
+    /// <summary>
     /// Get all prescriptions scanned by the logged-in doctor
     /// </summary>
     /// <returns>List of prescription summaries</returns>
