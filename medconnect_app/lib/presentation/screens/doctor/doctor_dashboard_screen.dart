@@ -185,7 +185,7 @@ class _DoctorDashboardScreenState extends State<DoctorDashboardScreen> {
                   context,
                   icon: Icons.document_scanner,
                   title: 'Scan Rx (Enhanced)',
-                  subtitle: 'Gemini 2.5 OCR',
+                  subtitle: 'Advanced scanning',
                   color: Colors.indigo,
                   onTap: () => context.push('/patient/select?action=doctor-scan'),
                 ),

@@ -1,11 +1,22 @@
 # Doctor Prescription Features - Complete Guide
 
 ## Overview
-Doctor-specific prescription scanning feature with **Gemini 2.5** OCR and **Claude Opus 4** enhanced medicine information.
+Doctor-specific prescription scanning ("Advanced scanning") with Gemini OCR and enhanced medicine information from the configured advanced model.
+
+## Models (configured, not hardcoded)
+No model name is hardcoded in the app or in this feature's code. The API picks them from configuration; the app shows "Advanced scanning".
+
+| Step | Config key (env override) | Current value |
+|---|---|---|
+| Scan (OCR) | `VertexAI:FlashModel` (`VertexAI__FlashModel`) | `gemini-3.7-flash` |
+| Refine (whole image or region) | `VertexAI:ProModel` (`VertexAI__ProModel`) | `gemini-3.1-pro-preview` |
+| Enhanced medicine details (8 tabs) | `Prescriptions:EnhancedMedicineModel` (`Prescriptions__EnhancedMedicineModel`) picks the tier; the tier's id comes from `Claude:Models:<Tier>:Name` | `ClaudeOpus` → `claude-opus-5-5` |
+
+Enhanced details cached from a different model (for example the earlier Haiku default) are fetched again with the configured model and saved as a new version. The model actually used is shown as the data source (`<model> (fresh)` / `<model> (cached)`) and stored in each refinement's history entry.
 
 ## Key Difference from Pharmacy Workflow
-- **OCR Strategy**: Gemini Flash 2.5 (scan) + Gemini Pro 2.5 (refinement) - SAME AS PHARMACY
-- **Medicine Info**: Claude Opus 4 via existing enhanced medicine endpoint
+- **OCR Strategy**: configured Gemini flash model (scan) + pro model (refinement) - SAME AS PHARMACY
+- **Medicine Info**: configured advanced model via the existing enhanced medicine endpoint
 - **Collections**: `doctor_prescriptions` (separate from pharmacy's `prescriptions`)
 - **Organization**: All doctor features in dedicated folders
 
@@ -16,12 +27,12 @@ Doctor-specific prescription scanning feature with **Gemini 2.5** OCR and **Clau
 ### 1. Service Layer
 **File**: `MedConnect.API/Services/Doctor/DoctorPrescriptionService.cs`
 - **Purpose**: Handles doctor prescription scanning logic
-- **OCR**: Uses `IGeminiOcrService` with Gemini Flash 2.5 for initial scan
-- **Refinement**: Uses Gemini Pro 2.5 for refinement (whole image or region)
-- **Medicine Info**: Uses `IMedicineInfoService` for Claude Opus 4 enhanced details
+- **OCR**: Uses `IGeminiOcrService` with the configured flash model for the initial scan
+- **Refinement**: Uses the configured pro model (whole image or region)
+- **Medicine Info**: Uses `IMedicineInfoService` for enhanced details from the configured advanced model
 - **Key Methods**:
-  - `ProcessDoctorScanAsync()` - Initial scan with Gemini Flash 2.5
-  - `RefinePrescriptionAsync()` - Refinement with Gemini Pro 2.5
+  - `ProcessDoctorScanAsync()` - Initial scan (flash model)
+  - `RefinePrescriptionAsync()` - Refinement (pro model)
   - `GetDoctorPrescriptionByIdAsync()` - Retrieve by ID
   - `GetMyPrescriptionsAsync()` - Get all scans by logged-in doctor
 
@@ -60,11 +71,10 @@ Doctor-specific prescription scanning feature with **Gemini 2.5** OCR and **Clau
 - **Features**:
   - Camera preview with scan guide overlay
   - Gallery picker fallback
-  - Processing indicator with "Gemini 2.5" text
+  - Processing indicator
   - Auto-navigation to view screen after scan
-- **AppBar Subtitle**: "Powered by Gemini 2.5"
-- **Processing Message**: "Processing with Gemini 2.5..."
-- **Upload Button**: "Process with Gemini"
+- **AppBar Subtitle**: "Advanced scanning"
+- **Upload Button**: "Scan Prescription" ("Scanning..." while processing)
 
 ### 3. View Screen
 **File**: `lib/presentation/screens/doctor/prescription/doctor_prescription_view_screen.dart`
@@ -73,15 +83,16 @@ Doctor-specific prescription scanning feature with **Gemini 2.5** OCR and **Clau
   - InteractiveViewer for image zoom
   - Region selection for targeted refinement
   - Whole image refinement
-  - Medicine tap → Enhanced medicine detail (Claude Opus 4)
-  - Refinement history display
-- **Refinement Message**: "Refining with Gemini 2.5 Pro..."
-- **Success Message**: "Prescription refined successfully with Gemini Pro 2.5"
+  - Medicine tap → Enhanced medicine detail (configured advanced model)
+  - Refinement history display (each entry records the model used)
+- **AppBar Subtitle**: "Advanced scanning"
+- **Refinement Message**: "Refining with advanced scanning..."
+- **Success Message**: "Prescription refined with advanced scanning"
 
 ### 4. Enhanced Medicine Screen (EXISTING, REUSED)
 **File**: `lib/presentation/screens/enhanced_medicine_detail_screen.dart`
 - **Purpose**: 8-tab comprehensive medicine information
-- **Data Source**: Claude Opus 4 via `/api/v1/prescription-scans/medicine/{name}/enhanced`
+- **Data Source**: configured advanced model via `/api/v1/prescription-scans/medicine/{name}/enhanced`
 - **Tabs**: Overview, Dosage, Brands, Side Effects, Interactions, Safety, Storage, Pharmacology
 - **Usage**: Shared by both pharmacy and doctor prescription workflows
 
@@ -101,7 +112,7 @@ Doctor-specific prescription scanning feature with **Gemini 2.5** OCR and **Clau
 ### 2. Doctor Dashboard
 **File**: `lib/presentation/screens/doctor/doctor_dashboard_screen.dart`
 - **Card**: "Scan Rx (Enhanced)"
-- **Subtitle**: "Gemini 2.5 OCR"
+- **Subtitle**: "Advanced scanning"
 - **Action**: Routes to `/patient/select?action=doctor-scan`
 
 ### 3. Patient Selection
@@ -127,9 +138,9 @@ Password: Doctor@123
 
 ### 3. View & Refine
 1. View screen displays scanned prescription
-2. Tap medicine → See Claude Opus 4 enhanced details (8 tabs)
-3. Use whole image refinement → Gemini Pro 2.5
-4. Or select region → Refine selected area with Gemini Pro 2.5
+2. Tap medicine → See enhanced details (8 tabs) from the configured advanced model (`Prescriptions:EnhancedMedicineModel`, currently Claude Opus 5.5)
+3. Use whole image refinement → configured pro model (`VertexAI:ProModel`)
+4. Or select region → Refine selected area with the configured pro model
 
 ### 4. API Endpoints
 ```bash
@@ -152,7 +163,7 @@ Body: { "region": { "x": 100, "y": 100, "width": 200, "height": 200 } }
 
 ## Medicine Information Flow
 
-### Enhanced Medicine Detail (Claude Opus 4)
+### Enhanced Medicine Detail (configured advanced model)
 1. **Trigger**: User taps medicine in view screen
 2. **Navigation**: Routes to `/enhanced-medicine-detail` with medicine name
 3. **API Call**: GET `/api/v1/prescription-scans/medicine/{name}/enhanced?patientAge={age}`
@@ -167,7 +178,7 @@ Body: { "region": { "x": 100, "y": 100, "width": 200, "height": 200 } }
    - Pharmacology details
 
 ### Data Source
-- **Backend**: `MedicineInfoService.cs` → Calls Claude Opus 4
+- **Backend**: `MedicineInfoService.cs` → calls the model tier set by `Prescriptions:EnhancedMedicineModel`
 - **Frontend**: Existing `enhanced_medicine_detail_screen.dart` (shared)
 - **Endpoint**: `/api/v1/prescription-scans/medicine/{name}/enhanced`
 
@@ -204,7 +215,7 @@ Frontend:
 
 ## Recently Updated Files
 
-All files updated to reflect **Gemini 2.5** for OCR instead of Claude:
+Earlier change (historical): OCR moved from Claude to Gemini. Model names below are from that time; since 2026-12-19 every model comes from configuration (see "Models" above).
 
 ### Backend
 ✅ `MedConnect.API/Services/Doctor/DoctorPrescriptionService.cs`
@@ -239,9 +250,9 @@ All files updated to reflect **Gemini 2.5** for OCR instead of Claude:
 2. **Frontend**: Build Flutter app to test changes
 3. **Testing**: 
    - Scan prescription with doctor login
-   - Verify Gemini OCR extraction
-   - Test region refinement with Gemini Pro
-   - Tap medicine → Verify Claude Opus 4 enhanced details
+   - Verify OCR extraction
+   - Test region refinement
+   - Tap medicine → Verify enhanced details (data source shows the configured model)
 
 ---
 
@@ -251,5 +262,5 @@ All files updated to reflect **Gemini 2.5** for OCR instead of Claude:
 - ✅ Enhanced medicine screen is **shared** between pharmacy and doctor
 - ✅ All doctor features are in **dedicated folders** for easy identification
 - ✅ OCR uses **Gemini** (same as pharmacy)
-- ✅ Medicine info uses **Claude Opus 4** (existing endpoint)
+- ✅ Medicine info uses the **configured advanced model** (existing endpoint)
 - ✅ Separate MongoDB collections prevent data conflicts

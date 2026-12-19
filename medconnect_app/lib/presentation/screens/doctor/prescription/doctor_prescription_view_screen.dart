@@ -7,8 +7,8 @@ import '../../../../core/network/api_client.dart';
 import '../../../../core/constants/api_constants.dart';
 
 /// Doctor-specific prescription view screen
-/// Shows prescription scanned with Gemini 2.5
-/// Supports Gemini Pro 2.5 refinement and Claude Opus 4 enhanced medicine details
+/// Shows a prescription from advanced scanning.
+/// Supports refinement (whole image or a region) and enhanced medicine details; the API picks the models.
 class DoctorPrescriptionViewScreen extends ConsumerStatefulWidget {
   final String prescriptionId;
 
@@ -73,7 +73,7 @@ class _DoctorPrescriptionViewScreenState
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('Prescription refined successfully with Gemini Pro 2.5'),
+            content: Text('Prescription refined with advanced scanning'),
             backgroundColor: Colors.green,
           ),
         );
@@ -121,7 +121,7 @@ class _DoctorPrescriptionViewScreenState
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('Selected region refined successfully with Claude Opus 4'),
+            content: Text('Selected region refined with advanced scanning'),
             backgroundColor: Colors.green,
           ),
         );
@@ -157,7 +157,7 @@ class _DoctorPrescriptionViewScreenState
           children: const [
             Text('Prescription Details'),
             Text(
-              'Gemini 2.5 OCR',
+              'Advanced scanning',
               style: TextStyle(fontSize: 12, fontWeight: FontWeight.normal),
             ),
           ],
@@ -183,7 +183,7 @@ class _DoctorPrescriptionViewScreenState
                   child: ListTile(
                     leading: Icon(Icons.refresh),
                     title: Text('Rescan Whole Image'),
-                    subtitle: Text('Claude Opus 4'),
+                    subtitle: Text('Advanced scanning'),
                   ),
                 ),
                 const PopupMenuItem(
@@ -383,7 +383,7 @@ class _DoctorPrescriptionViewScreenState
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Refining with Claude Opus 4...',
+                  'Refining with advanced scanning...',
                   style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                 ),
                 SizedBox(height: 4),

@@ -12,8 +12,8 @@ import '../../../../data/repositories/doctor/doctor_prescription_repository.dart
 import '../../../../core/network/api_client.dart';
 
 /// Doctor-specific prescription scanning screen
-/// Uses Gemini Flash 2.5 for OCR extraction (same as pharmacy)
-/// Enhanced medicine information powered by Claude Opus 4
+/// Advanced scanning: OCR by the API's configured Gemini model (same as pharmacy).
+/// Enhanced medicine information uses the API's configured advanced model.
 class DoctorPrescriptionScanScreen extends ConsumerStatefulWidget {
   final int patientId;
   final int? consultationId;
@@ -250,7 +250,7 @@ class _DoctorPrescriptionScanScreenState
             _scanResult = data['data'];
             _isUploading = false;
           });
-          _showSuccess('Prescription scanned successfully with Gemini OCR!');
+          _showSuccess('Prescription scanned successfully');
         } else {
           throw Exception('Failed to upload: ${response.data}');
         }
@@ -344,7 +344,7 @@ class _DoctorPrescriptionScanScreenState
           children: const [
             Text('Scan Prescription'),
             Text(
-              'Powered by Gemini 2.5',
+              'Advanced scanning',
               style: TextStyle(fontSize: 12, fontWeight: FontWeight.normal),
             ),
           ],
@@ -618,7 +618,7 @@ class _DoctorPrescriptionScanScreenState
               ),
             )
           : const Icon(Icons.cloud_upload),
-      label: Text(_isUploading ? 'Processing with Gemini...' : 'Scan Prescription'),
+      label: Text(_isUploading ? 'Scanning...' : 'Scan Prescription'),
       style: ElevatedButton.styleFrom(
         padding: const EdgeInsets.all(16),
         backgroundColor: Theme.of(context).colorScheme.primary,

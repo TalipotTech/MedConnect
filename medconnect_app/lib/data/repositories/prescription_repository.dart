@@ -255,7 +255,7 @@ class PrescriptionRepository {
     }
   }
 
-  /// Refine prescription OCR on selected region or whole image using Gemini 2.5 Pro
+  /// Refine prescription OCR on selected region or whole image (the API's configured pro model)
   Future<PrescriptionDetailResponse> refinePrescriptionOcr({
     required String prescriptionId,
     Rect? region, // null means whole image, Rect means selected region
