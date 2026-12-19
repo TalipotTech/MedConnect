@@ -1,4 +1,5 @@
 using MedConnect.API.DTOs;
+using MedConnect.API.Services;
 using MedConnect.API.Services.Doctor;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -19,10 +20,14 @@ public class DoctorPrescriptionsController : ControllerBase
     private readonly IDoctorPrescriptionService _prescriptionService;
     private readonly ILogger<DoctorPrescriptionsController> _logger;
 
+    private readonly IErrorLogService _errorLog;
+
     public DoctorPrescriptionsController(
         IDoctorPrescriptionService prescriptionService,
-        ILogger<DoctorPrescriptionsController> logger)
+        ILogger<DoctorPrescriptionsController> logger,
+        IErrorLogService errorLog)
     {
+        _errorLog = errorLog;
         _prescriptionService = prescriptionService;
         _logger = logger;
     }
@@ -194,7 +199,8 @@ public class DoctorPrescriptionsController : ControllerBase
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error refining prescription {PrescriptionId}", prescriptionId);
-            return StatusCode(500, new { message = "Failed to refine prescription", error = ex.Message });
+            var reference = await _errorLog.LogAsync("Doctor prescription refine", prescriptionId, ex, HttpContext);
+            return StatusCode(500, new { message = RefineFailureMessage.For(request?.Region != null, reference), reference });
         }
     }
 

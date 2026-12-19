@@ -299,6 +299,7 @@ builder.Services.AddScoped<MedConnect.API.Repositories.IProviderRepository, MedC
 builder.Services.AddScoped<MedConnect.API.Repositories.IOtpRepository, MedConnect.API.Repositories.OtpRepository>();
 builder.Services.AddScoped<MedConnect.API.Repositories.IPrescriptionRefRepository, MedConnect.API.Repositories.PrescriptionRefRepository>();
 builder.Services.AddScoped<MedConnect.API.Repositories.IAuditLogRepository, MedConnect.API.Repositories.AuditLogRepository>();
+builder.Services.AddScoped<MedConnect.API.Services.IErrorLogService, MedConnect.API.Services.ErrorLogService>();
 
 // AI Services
 builder.Services.AddSingleton<MedConnect.API.Services.IClaudeAiService, MedConnect.API.Services.ClaudeAiService>();

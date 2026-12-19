@@ -19,12 +19,16 @@ public class PrescriptionsController : ControllerBase
     private readonly IPrescriptionScanService _prescriptionScanService;
     private readonly IPrescriptionVitalsPolicy _vitalsPolicy;
     
+    private readonly IErrorLogService _errorLog;
+
     public PrescriptionsController(
         MedConnectDbContext context,
         ILogger<PrescriptionsController> logger,
         IPrescriptionScanService prescriptionScanService,
-        IPrescriptionVitalsPolicy vitalsPolicy)
+        IPrescriptionVitalsPolicy vitalsPolicy,
+        IErrorLogService errorLog)
     {
+        _errorLog = errorLog;
         _vitalsPolicy = vitalsPolicy;
         _context = context;
         _logger = logger;
@@ -436,7 +440,8 @@ public class PrescriptionsController : ControllerBase
     }
 
     /// <summary>
-    /// Refine prescription OCR on selected region using Gemini 2.5 Pro
+    /// Refine prescription OCR on the whole image or a selected region, using the configured Pro model.
+    /// A failure is recorded in the admin Error Log and the user gets a plain message with its reference.
     /// </summary>
     [HttpPost("{id}/refine")]
     [ProducesResponseType(typeof(ScannedPrescriptionResponse), 200)]
@@ -460,7 +465,8 @@ public class PrescriptionsController : ControllerBase
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error refining prescription OCR for {PrescriptionId}", id);
-            return StatusCode(500, new { error = "Failed to refine prescription", details = ex.Message });
+            var reference = await _errorLog.LogAsync("Prescription refine", id, ex, HttpContext);
+            return StatusCode(500, new { error = RefineFailureMessage.For(request?.Region != null, reference), reference });
         }
     }
 }

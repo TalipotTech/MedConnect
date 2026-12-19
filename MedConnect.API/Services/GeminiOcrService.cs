@@ -667,10 +667,16 @@ public class GeminiOcrService : IGeminiOcrService
                     content.TryGetProperty("parts", out var parts) &&
                     parts.GetArrayLength() > 0)
                 {
-                    var firstPart = parts[0];
-                    if (firstPart.TryGetProperty("text", out var text))
+                    // Join every text part that isn't the model's thinking; newer models can split
+                    // the answer or put a thought part first.
+                    var answerParts = parts.EnumerateArray()
+                        .Where(p => !(p.TryGetProperty("thought", out var t) && t.ValueKind == JsonValueKind.True))
+                        .Where(p => p.TryGetProperty("text", out _))
+                        .Select(p => p.GetProperty("text").GetString())
+                        .ToList();
+                    if (answerParts.Count > 0)
                     {
-                        var extractedText = text.GetString();
+                        var extractedText = string.Concat(answerParts);
                         if (string.IsNullOrWhiteSpace(extractedText))
                         {
                             _logger.LogWarning("Empty text response from Vertex AI");
@@ -679,6 +685,8 @@ public class GeminiOcrService : IGeminiOcrService
                         
                         // Clean the JSON text (remove markdown code blocks if present)
                         extractedText = CleanJsonResponse(extractedText);
+                        extractedText = UnwrapJsonList<T>(extractedText);
+                        _lastExtractedPreview = extractedText.Length > 80 ? extractedText[..80] : extractedText; // shape only, keeps patient text out of logs
                         
                         // Parse the extracted JSON
                         var options = new JsonSerializerOptions
@@ -707,9 +715,34 @@ public class GeminiOcrService : IGeminiOcrService
         }
         catch (JsonException ex)
         {
-            _logger.LogError(ex, "Failed to parse Vertex AI response or extracted JSON");
+            _logger.LogError(ex, "Failed to parse Vertex AI response or extracted JSON. Start of reply: {Preview}",
+                _lastExtractedPreview);
             throw new Exception("Failed to parse OCR results", ex);
         }
+    }
+
+    // Start of the last reply text, for the parse-failure log line.
+    private string? _lastExtractedPreview;
+
+    /// <summary>
+    /// The model is asked for one JSON object but sometimes answers with a list, notably for a small
+    /// cropped region: either a list holding the result object, or a bare list of medicines. Turn
+    /// either into the object the caller expects.
+    /// </summary>
+    private static string UnwrapJsonList<T>(string json)
+    {
+        if (!json.StartsWith('[')) return json;
+        using var doc = JsonDocument.Parse(json);
+        var objects = doc.RootElement.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.Object).ToList();
+        if (objects.Count == 0) return "{}";
+
+        var first = objects[0];
+        bool isWholeResult = first.TryGetProperty("medicines", out _) || first.TryGetProperty("document_type", out _)
+                             || first.TryGetProperty("diagnosis", out _) || first.TryGetProperty("patient_info", out _);
+        if (isWholeResult || typeof(T) != typeof(PrescriptionExtractedData)) return first.GetRawText();
+
+        // A bare list of medicines.
+        return "{\"medicines\":[" + string.Join(",", objects.Select(o => o.GetRawText())) + "]}";
     }
     
     public async Task<OcrProcessingResult> ProcessConsultationImageAsync(
