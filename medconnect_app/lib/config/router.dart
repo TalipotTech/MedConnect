@@ -90,26 +90,20 @@ final routerProvider = Provider<GoRouter>((ref) {
           if (user == null) {
             return isGoingToLogin ? null : '/login';
           }
-          final role = user.role.toLowerCase();
-        
-          // Route based on user role
-          switch (role) {
-            case 'admin':
-              return '/dashboard'; // Admin gets full dashboard
-            case 'doctor':
-              return '/doctor-dashboard';
-            case 'pharmacy':
-            case 'pharmacist':
-              return '/pharmacy-dashboard';
-            case 'lab':
-              return '/lab-dashboard';
-            case 'patient':
-              return '/patient-dashboard';
-            default:
-              return '/dashboard'; // Fallback to main dashboard
-          }
+          return _dashboardForRole(user.role);
         }
       
+        // '/dashboard' is the admin dashboard. The Dashboard links in the
+        // header, footer and breadcrumbs all point there, so send every other
+        // role to its own home (the doctor's has the patient search box).
+        if (isLoggedIn && state.matchedLocation == '/dashboard') {
+          final user = ref.read(authStateProvider).user ??
+              await ref.read(authStateProvider.notifier).restoreSession();
+          if (user == null) return '/login';
+          final home = _dashboardForRole(user.role);
+          return home == '/dashboard' ? null : home;
+        }
+
         return null; // No redirect needed
       } catch (e) {
         logger.warning('🚫 Redirect failed: $e');
@@ -317,3 +311,20 @@ final routerProvider = Provider<GoRouter>((ref) {
     ],
   );
 });
+
+/// The home screen for a role. Admins (and unknown roles) get '/dashboard'.
+String _dashboardForRole(String role) {
+  switch (role.toLowerCase()) {
+    case 'doctor':
+      return '/doctor-dashboard';
+    case 'pharmacy':
+    case 'pharmacist':
+      return '/pharmacy-dashboard';
+    case 'lab':
+      return '/lab-dashboard';
+    case 'patient':
+      return '/patient-dashboard';
+    default:
+      return '/dashboard';
+  }
+}
