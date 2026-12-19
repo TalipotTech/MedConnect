@@ -3,7 +3,19 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../data/models/prescription_models.dart';
 import '../../data/repositories/prescription_repository.dart';
+import '../../data/repositories/doctor/doctor_prescription_repository.dart';
+import '../../core/network/api_client.dart';
+import '../../core/providers/auth_provider.dart';
 import 'prescription_scan_screen.dart';
+
+/// A row in the list: a scanned prescription, or a doctor's advanced scan (opened in the doctor
+/// view, where it can be refined and its refined results are shown).
+class _ListEntry {
+  final PrescriptionSummary summary;
+  final bool doctorScan;
+
+  const _ListEntry(this.summary, {this.doctorScan = false});
+}
 
 class PrescriptionListScreen extends ConsumerStatefulWidget {
   final int patientId;
@@ -20,7 +32,9 @@ class PrescriptionListScreen extends ConsumerStatefulWidget {
 }
 
 class _PrescriptionListScreenState extends ConsumerState<PrescriptionListScreen> {
-  late Future<List<PrescriptionSummary>> _prescriptionsFuture;
+  late Future<List<_ListEntry>> _prescriptionsFuture;
+
+  bool get _isDoctor => ref.read(authStateProvider).user?.role.toLowerCase() == 'doctor';
 
   @override
   void initState() {
@@ -29,10 +43,39 @@ class _PrescriptionListScreenState extends ConsumerState<PrescriptionListScreen>
   }
 
   void _loadPrescriptions() {
-    final repository = ref.read(prescriptionRepositoryProvider);
     setState(() {
-      _prescriptionsFuture = repository.getPatientPrescriptions(widget.patientId);
+      _prescriptionsFuture = _fetch();
     });
+  }
+
+  Future<List<_ListEntry>> _fetch() async {
+    final repository = ref.read(prescriptionRepositoryProvider);
+    final scanned = repository.getPatientPrescriptions(widget.patientId);
+    // Doctors also see the patient's advanced scans, newest first, above the other prescriptions.
+    // If they can't be loaded, the rest of the list still shows.
+    final doctorScans = _isDoctor
+        ? DoctorPrescriptionRepository(ApiClient())
+            .getPatientScans(widget.patientId)
+            .catchError((Object _) => <PrescriptionSummary>[])
+        : Future.value(<PrescriptionSummary>[]);
+    return [
+      ...(await doctorScans).map((s) => _ListEntry(s, doctorScan: true)),
+      ...(await scanned).map((s) => _ListEntry(s)),
+    ];
+  }
+
+  Future<void> _scanNew() async {
+    if (_isDoctor) {
+      // Advanced scanning (with refine); the list reloads when the doctor comes back.
+      await context.push('/doctor-prescription-scan/${widget.patientId}');
+    } else {
+      final result = await Navigator.push(
+        context,
+        MaterialPageRoute(builder: (context) => PrescriptionScanScreen(patientId: widget.patientId)),
+      );
+      if (result != true) return;
+    }
+    if (mounted) _loadPrescriptions();
   }
 
   @override
@@ -46,7 +89,7 @@ class _PrescriptionListScreenState extends ConsumerState<PrescriptionListScreen>
         onRefresh: () async {
           _loadPrescriptions();
         },
-        child: FutureBuilder<List<PrescriptionSummary>>(
+        child: FutureBuilder<List<_ListEntry>>(
           future: _prescriptionsFuture,
           builder: (context, snapshot) {
             if (snapshot.connectionState == ConnectionState.waiting) {
@@ -107,10 +150,17 @@ class _PrescriptionListScreenState extends ConsumerState<PrescriptionListScreen>
               padding: const EdgeInsets.all(16),
               itemCount: prescriptions.length,
               itemBuilder: (context, index) {
-                final prescription = prescriptions[index];
+                final entry = prescriptions[index];
+                final prescription = entry.summary;
                 return _PrescriptionCard(
                   prescription: prescription,
+                  doctorScan: entry.doctorScan,
                   onTap: () async {
+                    if (entry.doctorScan) {
+                      await context.push('/doctor-prescription-view/${prescription.id}');
+                      if (mounted) _loadPrescriptions();
+                      return;
+                    }
                     // PrescriptionSummary.id is the MongoDB ObjectId (String); open the
                     // scanned-prescription viewer like pharmacy_prescription_list_screen does.
                     // (Phase 0.7 compile fix — was passing a String to PrescriptionDetailScreen's int id.)
@@ -126,21 +176,9 @@ class _PrescriptionListScreenState extends ConsumerState<PrescriptionListScreen>
         ),
       ),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: () async {
-          final result = await Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (context) => PrescriptionScanScreen(
-                patientId: widget.patientId,
-              ),
-            ),
-          );
-          if (result == true) {
-            _loadPrescriptions();
-          }
-        },
+        onPressed: _scanNew,
         icon: const Icon(Icons.camera_alt),
-        label: const Text('Scan Prescription'),
+        label: const Text('Scan new prescription'),
       ),
     );
   }
@@ -148,11 +186,13 @@ class _PrescriptionListScreenState extends ConsumerState<PrescriptionListScreen>
 
 class _PrescriptionCard extends StatelessWidget {
   final PrescriptionSummary prescription;
+  final bool doctorScan;
   final VoidCallback onTap;
 
   const _PrescriptionCard({
     required this.prescription,
     required this.onTap,
+    this.doctorScan = false,
   });
 
   Color _getStatusColor(String status) {
@@ -214,6 +254,20 @@ class _PrescriptionCard extends StatelessWidget {
                       ),
                     ),
                   ),
+                  if (doctorScan) ...[
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: Colors.indigo.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: const Text(
+                        'Advanced scan',
+                        style: TextStyle(color: Colors.indigo, fontWeight: FontWeight.bold, fontSize: 12),
+                      ),
+                    ),
+                  ],
                   const Spacer(),
                   Text(
                     prescription.consultationDate != null

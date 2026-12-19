@@ -76,6 +76,23 @@ class DoctorPrescriptionRepository {
     }
   }
 
+  /// Doctor scans of one patient (any doctor), newest first, as list summaries.
+  Future<List<PrescriptionSummary>> getPatientScans(int patientId) async {
+    final response = await _apiClient.get('/doctor/prescriptions/patient/$patientId');
+    final data = response.data is Map ? response.data['data'] : null;
+    if (data is! List) return [];
+    return data.whereType<Map>().map((json) {
+      final name = json['doctorName']?.toString();
+      return PrescriptionSummary(
+        id: json['id'].toString(),
+        doctorName: (name == null || name.isEmpty) ? 'Doctor scan' : name,
+        consultationDate: (json['prescriptionDate'] ?? json['createdAt'])?.toString(),
+        status: json['status']?.toString() ?? 'pending',
+        medicineCount: (json['medicineCount'] as num?)?.toInt() ?? 0,
+      );
+    }).toList();
+  }
+
   /// Refine prescription OCR (whole image or selected region)
   /// Uses Gemini Pro 2.5 for refinement (same as pharmacy workflow)
   Future<PrescriptionDetailResponse> refinePrescription({

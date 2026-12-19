@@ -177,17 +177,11 @@ class _DoctorDashboardScreenState extends State<DoctorDashboardScreen> {
                   context,
                   icon: Icons.description,
                   title: 'Prescriptions',
-                  subtitle: 'Scan & manage',
+                  subtitle: 'Scan, refine & view',
                   color: Colors.teal,
+                  // One place for prescriptions: pick a patient, see their scans (refined results
+                  // included), and scan a new one with advanced scanning.
                   onTap: () => context.push('/patient/select?action=prescription'),
-                ),
-                _buildActionCard(
-                  context,
-                  icon: Icons.document_scanner,
-                  title: 'Scan Rx (Enhanced)',
-                  subtitle: 'Advanced scanning',
-                  color: Colors.indigo,
-                  onTap: () => context.push('/patient/select?action=doctor-scan'),
                 ),
                 _buildActionCard(
                   context,

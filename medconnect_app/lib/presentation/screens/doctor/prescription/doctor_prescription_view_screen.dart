@@ -6,6 +6,7 @@ import '../../../../data/models/prescription_models.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/constants/api_constants.dart';
 import '../../../../core/network/api_error.dart';
+import '../../../widgets/refinement_results_card.dart';
 
 /// Doctor-specific prescription view screen
 /// Shows a prescription from advanced scanning.
@@ -271,6 +272,10 @@ class _DoctorPrescriptionViewScreenState
 
                 // Refinement status
                 if (_isRefining) _buildRefinementStatus(),
+
+                // Results of earlier refinements (kept apart from the original reading)
+                if (prescription.ocrData.refinementHistory?.isNotEmpty ?? false)
+                  RefinementResultsCard(history: prescription.ocrData.refinementHistory!),
 
                 // Prescription Details
                 _buildPrescriptionDetails(prescription),

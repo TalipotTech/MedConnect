@@ -123,7 +123,7 @@ class SelectPatientScreen extends ConsumerWidget {
       case 'prescription':
         return 'Select Patient for Prescription';
       case 'doctor-scan':
-        return 'Select Patient for Rx Scan (Enhanced)';
+        return 'Select Patient for Prescription Scan';
       case 'labresult':
         return 'Select Patient for Lab Result';
       case 'ai-diagnosis':
