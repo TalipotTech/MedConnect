@@ -118,13 +118,6 @@ class DashboardScreen extends ConsumerWidget {
                   onTap: () => context.go('/prescription/provider-scan'),
                 ),
                 _ActionCard(
-                  icon: Icons.camera_alt,
-                  title: 'My Prescriptions',
-                  subtitle: 'Patient self-scan',
-                  color: Colors.green,
-                  onTap: () => context.go('/prescription/patient-scan'),
-                ),
-                _ActionCard(
                   icon: Icons.medical_information,
                   title: 'Medicine Info',
                   subtitle: 'Drug information',

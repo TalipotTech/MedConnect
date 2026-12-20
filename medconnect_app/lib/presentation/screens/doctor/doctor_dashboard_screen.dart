@@ -201,14 +201,6 @@ class _DoctorDashboardScreenState extends State<DoctorDashboardScreen> {
                 ),
                 _buildActionCard(
                   context,
-                  icon: Icons.camera_alt,
-                  title: 'My Prescriptions',
-                  subtitle: 'Patient self-scan',
-                  color: Colors.green,
-                  onTap: () => context.push('/prescription/patient-scan'),
-                ),
-                _buildActionCard(
-                  context,
                   icon: Icons.medical_information,
                   title: 'Medicine Info',
                   subtitle: 'Drug information',
