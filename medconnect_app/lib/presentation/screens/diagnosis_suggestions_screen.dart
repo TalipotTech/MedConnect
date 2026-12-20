@@ -195,12 +195,6 @@ class _DiagnosisSuggestionsScreenState
               Row(
                 children: [
                   _buildInfoChip(
-                    icon: Icons.psychology,
-                    label: 'Model: ${aiSuggestions.modelUsed ?? "Gemini 2.5 Flash"}',
-                    color: Colors.blue,
-                  ),
-                  const SizedBox(width: 12),
-                  _buildInfoChip(
                     icon: Icons.verified,
                     label: 'Confidence: ${(aiSuggestions.confidenceScore * 100).toStringAsFixed(0)}%',
                     color: Colors.green,
@@ -943,7 +937,7 @@ class _DiagnosisSuggestionsScreenState
               context.go('/diagnosis/comparison/${_versionData!.id}');
             },
             icon: const Icon(Icons.compare_arrows),
-            label: const Text('Compare with Claude AI (CDSS)'),
+            label: const Text('Get a second AI opinion (CDSS)'),
             style: ElevatedButton.styleFrom(
               backgroundColor: Colors.purple,
               padding: const EdgeInsets.symmetric(vertical: 16),

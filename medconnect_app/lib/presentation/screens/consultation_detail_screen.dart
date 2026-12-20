@@ -167,7 +167,7 @@ class _ConsultationDetailScreenState extends State<ConsultationDetailScreen> {
           final confidence = _consultation?['confidenceScore'] ?? 1.0;
           if (confidence < _confidenceThreshold) {
             _processingLogs.add('⚠️ Low confidence detected: ${(confidence * 100).toStringAsFixed(1)}%');
-            _processingLogs.add('🔄 Auto-triggering Gemini Pro refinement...');
+            _processingLogs.add('🔄 Refining automatically with advanced scanning...');
             await _refineWithPro();
             setState(() => _wasAutoRefined = true);
           }
@@ -1144,8 +1144,6 @@ class _ConsultationDetailScreenState extends State<ConsultationDetailScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _buildUsageRow('Model', _tokenUsage!['model'] ?? 'gemini-2.5-flash'),
-                  const SizedBox(height: 8),
                   _buildUsageRow('Input Tokens', '${_tokenUsage!['inputTokens'] ?? 0}'),
                   _buildUsageRow('Output Tokens', '${_tokenUsage!['outputTokens'] ?? 0}'),
                   _buildUsageRow('Total Tokens', '${_tokenUsage!['totalTokens'] ?? 0}', bold: true),
@@ -1326,7 +1324,7 @@ class _ConsultationDetailScreenState extends State<ConsultationDetailScreen> {
                 ),
                 const SizedBox(height: 8),
                 const Text(
-                  'Not satisfied with the extraction? Manually refine using Gemini Pro for more accurate results.',
+                  'Not satisfied with the extraction? Refine it with advanced scanning for more accurate results.',
                   style: TextStyle(fontSize: 14, color: Colors.grey),
                 ),
                 const SizedBox(height: 12),
@@ -1339,7 +1337,7 @@ class _ConsultationDetailScreenState extends State<ConsultationDetailScreen> {
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
                     : const Icon(Icons.psychology),
-                  label: Text(_isRefining ? 'Refining...' : 'Refine with Gemini Pro'),
+                  label: Text(_isRefining ? 'Refining...' : 'Refine with advanced scanning'),
                   style: ElevatedButton.styleFrom(
                     padding: const EdgeInsets.symmetric(vertical: 12),
                   ),
@@ -1389,8 +1387,7 @@ class _ConsultationDetailScreenState extends State<ConsultationDetailScreen> {
       setState(() {
         _processingLogs = [
           '✅ Image uploaded to Google Cloud Storage',
-          '✅ Selected gemini-2.5-flash model',
-          '✅ Processed medical document',
+                    '✅ Processed medical document',
           '✅ Extracted ${_tokenUsage!['totalTokens']} tokens',
           '✅ Saved to MongoDB',
           '✅ Processing completed in ${(_consultation!['confidenceScore'] ?? 0) > 0.8 ? 'high' : 'medium'} confidence',
@@ -1406,8 +1403,7 @@ class _ConsultationDetailScreenState extends State<ConsultationDetailScreen> {
           _tokenUsage = Map<String, dynamic>.from(response.data as Map);
           _processingLogs = [
             '✅ Image uploaded to Google Cloud Storage',
-            '✅ Selected gemini-2.5-flash model',
-            '✅ Processed medical document',
+                        '✅ Processed medical document',
             '✅ Extracted ${_tokenUsage!['totalTokens']} tokens',
             '✅ Saved to MongoDB',
             '✅ Processing completed in ${(_consultation!['confidenceScore'] ?? 0) > 0.8 ? 'high' : 'medium'} confidence',
@@ -1461,7 +1457,7 @@ class _ConsultationDetailScreenState extends State<ConsultationDetailScreen> {
           if (_refinementHistory.isEmpty)
             const Padding(
               padding: EdgeInsets.all(16),
-              child: Text('No refinements yet. Use "Refine with Gemini Pro" to create refinements.', 
+              child: Text('No refinements yet. Use "Refine with advanced scanning" to create refinements.', 
                 style: TextStyle(color: Colors.grey)),
             )
           else
@@ -1497,7 +1493,7 @@ class _ConsultationDetailScreenState extends State<ConsultationDetailScreen> {
                         backgroundColor: Colors.purple,
                         child: Text('${index + 1}', style: const TextStyle(color: Colors.white, fontSize: 12)),
                       ),
-                      title: Text('${refinement['modelUsed']} - ${(refinement['confidenceScore'] * 100).toStringAsFixed(1)}%'),
+                      title: Text('Confidence ${(refinement['confidenceScore'] * 100).toStringAsFixed(1)}%'),
                       subtitle: Text(
                         '${DateTime.parse(refinement['createdAt']).toLocal().toString().substring(0, 19)}\n'
                         'By: ${refinement['refinedBy']} • ${refinement['processingTimeMs']}ms',
@@ -1786,7 +1782,7 @@ class _ConsultationDetailScreenState extends State<ConsultationDetailScreen> {
       });
       
       if (response.statusCode == 200) {
-        _processingLogs.add('✅ Refined with Gemini Pro model');
+        _processingLogs.add('✅ Refined with advanced scanning');
         _processingLogs.add('✅ Processing time: ${response.data['processingTimeMs']}ms');
         _processingLogs.add('📝 Saved to refinement history (ID: ${response.data['refinementId']})');
         

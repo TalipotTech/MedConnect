@@ -109,7 +109,7 @@ class _DiagnosisComparisonScreenState
     return AppLayout(
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('AI Model Comparison'),
+          title: const Text('Compare AI Opinions'),
           leading: IconButton(
             icon: const Icon(Icons.arrow_back),
             onPressed: () => context.pop(),
@@ -173,7 +173,7 @@ class _DiagnosisComparisonScreenState
               ),
               const SizedBox(height: 16),
               const Text(
-                'Compare diagnosis suggestions from both Gemini 2.5 Flash and Claude 3.5 Sonnet',
+                'Compare diagnosis suggestions from two independent AI opinions',
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 16),
               ),
@@ -366,7 +366,7 @@ class _DiagnosisComparisonScreenState
                 Expanded(
                   child: Column(
                     children: [
-                      const Text('Gemini 2.5 Flash',
+                      const Text('Opinion 1',
                           style: TextStyle(fontWeight: FontWeight.w500)),
                       const SizedBox(height: 8),
                       Text(
@@ -384,7 +384,7 @@ class _DiagnosisComparisonScreenState
                 Expanded(
                   child: Column(
                     children: [
-                      const Text('Claude 3.5 Sonnet',
+                      const Text('Opinion 2',
                           style: TextStyle(fontWeight: FontWeight.w500)),
                       const SizedBox(height: 8),
                       Text(
@@ -526,10 +526,10 @@ class _DiagnosisComparisonScreenState
           const SizedBox(height: 8),
           Row(
             children: [
-              const Text('Gemini: ', style: TextStyle(fontWeight: FontWeight.w500)),
+              const Text('Opinion 1: ', style: TextStyle(fontWeight: FontWeight.w500)),
               Text(diagnosis.geminiConfidence ?? 'N/A'),
               const SizedBox(width: 16),
-              const Text('Claude: ', style: TextStyle(fontWeight: FontWeight.w500)),
+              const Text('Opinion 2: ', style: TextStyle(fontWeight: FontWeight.w500)),
               Text(diagnosis.claudeConfidence ?? 'N/A'),
             ],
           ),
@@ -602,13 +602,13 @@ class _DiagnosisComparisonScreenState
           ),
           const SizedBox(height: 8),
           if (area.geminiSuggestion != null) ...[
-            const Text('🔵 Gemini:',
+            const Text('🔵 Opinion 1:',
                 style: TextStyle(fontWeight: FontWeight.w500)),
             Text(area.geminiSuggestion!),
             const SizedBox(height: 4),
           ],
           if (area.claudeSuggestion != null) ...[
-            const Text('🟣 Claude:',
+            const Text('🟣 Opinion 2:',
                 style: TextStyle(fontWeight: FontWeight.w500)),
             Text(area.claudeSuggestion!),
             const SizedBox(height: 4),
@@ -812,10 +812,10 @@ class _DiagnosisComparisonScreenState
                 Expanded(
                   child: ElevatedButton.icon(
                     onPressed: gemini != null
-                        ? () => _showModelDetails(context, 'Gemini 2.5 Flash', gemini)
+                        ? () => _showModelDetails(context, 'Opinion 1', gemini)
                         : null,
                     icon: const Icon(Icons.visibility),
-                    label: const Text('View Gemini Details'),
+                    label: const Text('View Opinion 1'),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: Colors.blue,
                     ),
@@ -825,10 +825,10 @@ class _DiagnosisComparisonScreenState
                 Expanded(
                   child: ElevatedButton.icon(
                     onPressed: claude != null
-                        ? () => _showModelDetails(context, 'Claude 3.5 Sonnet', claude)
+                        ? () => _showModelDetails(context, 'Opinion 2', claude)
                         : null,
                     icon: const Icon(Icons.visibility),
-                    label: const Text('View Claude Details'),
+                    label: const Text('View Opinion 2'),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: Colors.purple,
                     ),

@@ -337,7 +337,7 @@ class _ConsultationCaptureScreenState
                   CircularProgressIndicator(color: Colors.white),
                   SizedBox(height: 16),
                   Text(
-                    'Processing with Gemini OCR...',
+                    'Reading the document...',
                     style: TextStyle(color: Colors.white, fontSize: 16),
                   ),
                 ],
