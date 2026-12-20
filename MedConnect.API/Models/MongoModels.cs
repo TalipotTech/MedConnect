@@ -62,6 +62,12 @@ public class ConsultationRecord
 /// </summary>
 public class ExtractedConsultationData
 {
+    /// <summary>What the document is: consultation, lab_report, imaging_report, discharge_summary, prescription or other.</summary>
+    [BsonElement("document_type")]
+    [BsonIgnoreIfNull]
+    [JsonPropertyName("document_type")]
+    public string? DocumentType { get; set; }
+
     [BsonElement("chief_complaint")]
     [JsonPropertyName("chief_complaint")]
     public string? ChiefComplaint { get; set; }

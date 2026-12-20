@@ -196,13 +196,17 @@ class _PatientLookupScreenState extends ConsumerState<PatientLookupScreen> {
           ...result.prescriptions.map(_buildPrescriptionCard),
         _sectionTitle('Lab results', result.labResults.length, Icons.biotech),
         if (result.labResults.isEmpty)
-          _emptyNote('No lab results yet. Lab reports will appear here once the lab module is live.')
+          _emptyNote('No lab results yet. Add a lab report with New consultation and it will show here.')
         else
           ...result.labResults.map((l) => Card(
                 child: ListTile(
                   leading: const Icon(Icons.biotech),
                   title: Text(l.resultType),
                   subtitle: Text('${l.labName ?? 'Lab'} · ${_formatDate(l.testDate)}'),
+                  trailing: l.consultationId != null ? const Icon(Icons.chevron_right) : null,
+                  onTap: l.consultationId != null
+                      ? () => context.push('/consultation/details/${l.consultationId}')
+                      : null,
                 ),
               )),
         _sectionTitle('Consultations', result.consultations.length, Icons.medical_services),

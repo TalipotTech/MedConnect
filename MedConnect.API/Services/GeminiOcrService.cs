@@ -295,6 +295,11 @@ public class GeminiOcrService : IGeminiOcrService
                Use null for anything not on the page.
             8. PATIENT NAME - patient_info.name is the name exactly as printed on the document.
             9. REPORTS - For a report, put the findings in clinical_notes and each impression line in diagnosis.
+               For a lab report, list every test with its value, unit, reference range and flag in clinical_notes.
+            10. DOCUMENT TYPE - document_type is exactly one of:
+               "consultation" (doctor's notes, OP/case sheet), "lab_report" (blood, urine, stool,
+               culture or other laboratory tests), "imaging_report" (ultrasound, X-ray, CT, MRI, ECG, echo),
+               "discharge_summary", "prescription" or "other".
             
             Return valid JSON with this structure:
             {

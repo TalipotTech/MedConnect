@@ -54,14 +54,17 @@ public class PatientLookupService : IPatientLookupService
             var ids = items.Select(i => i.Id).ToList();
             var records = await _consultationRecords
                 .Find(Builders<ConsultationRecord>.Filter.In(r => r.ConsultationId, ids))
-                .Project(r => new { r.ConsultationId, r.ExtractedData.SourceDocument })
+                .Project(r => new { r.ConsultationId, r.ExtractedData.SourceDocument, r.ExtractedData.DocumentType })
                 .ToListAsync();
-            var byId = records.Where(r => r.SourceDocument != null)
+            var byId = records
                 .GroupBy(r => r.ConsultationId)
-                .ToDictionary(g => g.Key, g => g.First().SourceDocument!);
+                .ToDictionary(g => g.Key, g => g.First());
             foreach (var item in items)
             {
-                if (!byId.TryGetValue(item.Id, out var doc)) continue;
+                if (!byId.TryGetValue(item.Id, out var record)) continue;
+                item.DocumentType = ConsultationDocumentKind.Normalize(record.DocumentType);
+                var doc = record.SourceDocument;
+                if (doc == null) continue;
                 item.FacilityName = doc.FacilityName;
                 item.DocumentTitle = doc.DocumentTitle;
                 item.DocumentDate = doc.DocumentDate;
@@ -168,6 +171,28 @@ public class PatientLookupService : IPatientLookupService
                 })
                 .ToList();
             await AddSourceDocumentsAsync(response.Consultations);
+
+            // Lab reports added through New Consultation are listed with the lab results.
+            var labReports = response.Consultations
+                .Where(c => ConsultationDocumentKind.IsLabReport(c.DocumentType, c.DocumentTitle))
+                .ToList();
+            if (labReports.Count > 0)
+            {
+                response.Consultations = response.Consultations.Except(labReports).ToList();
+                response.LabResults = response.LabResults
+                    .Concat(labReports.Select(c => new PatientLabResultItemDto
+                    {
+                        Id = c.Id,
+                        ConsultationId = c.Id,
+                        ResultType = c.DocumentTitle ?? "Lab report",
+                        TestDate = ParseDate(c.DocumentDate) is { } date
+                            ? DateTime.SpecifyKind(date.ToDateTime(TimeOnly.MinValue), DateTimeKind.Utc)
+                            : c.CreatedAt,
+                        LabName = c.FacilityName
+                    }))
+                    .OrderByDescending(l => l.TestDate)
+                    .ToList();
+            }
         }
 
         items = items.OrderByDescending(i => i.Item.ScannedAt).ToList();

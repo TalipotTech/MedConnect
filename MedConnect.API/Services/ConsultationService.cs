@@ -237,6 +237,7 @@ public class ConsultationService : IConsultationService
         
         return new ExtractedConsultationData
         {
+            DocumentType = ConsultationDocumentKind.Normalize(ocrData.DocumentType),
             ChiefComplaint = ocrData.ChiefComplaint,
             HistoryOfPresentIllness = ocrData.ClinicalNotes,
             Symptoms = MapSymptoms(ocrData.Symptoms),

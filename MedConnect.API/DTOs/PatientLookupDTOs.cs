@@ -70,6 +70,8 @@ public class PatientHistoryItemDto
 public class PatientLabResultItemDto
 {
     public long Id { get; set; }
+    /// <summary>Set when the report was added through New Consultation: opens that consultation.</summary>
+    public long? ConsultationId { get; set; }
     public string ResultType { get; set; } = string.Empty;
     public DateTime TestDate { get; set; }
     public string? LabName { get; set; }
@@ -86,4 +88,6 @@ public class PatientConsultationItemDto
     public string? FacilityName { get; set; }
     public string? DocumentTitle { get; set; }
     public string? DocumentDate { get; set; }
+    /// <summary>consultation, lab_report, imaging_report, discharge_summary, prescription or other; null for older records.</summary>
+    public string? DocumentType { get; set; }
 }

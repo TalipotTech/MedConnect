@@ -143,14 +143,24 @@ class PatientHistoryItem {
 
 class PatientLabResultItem {
   final int id;
+
+  /// Set when the report was added through New Consultation: tapping it opens that consultation.
+  final int? consultationId;
   final String resultType;
   final DateTime testDate;
   final String? labName;
 
-  PatientLabResultItem({required this.id, required this.resultType, required this.testDate, this.labName});
+  PatientLabResultItem({
+    required this.id,
+    this.consultationId,
+    required this.resultType,
+    required this.testDate,
+    this.labName,
+  });
 
   factory PatientLabResultItem.fromJson(Map<String, dynamic> json) => PatientLabResultItem(
         id: (json['id'] as num).toInt(),
+        consultationId: (json['consultationId'] as num?)?.toInt(),
         resultType: json['resultType'] as String? ?? '',
         testDate: _date(json['testDate']),
         labName: json['labName'] as String?,
