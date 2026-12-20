@@ -187,6 +187,7 @@ builder.Services.AddScoped<IAiDiagnosisService, GeminiDiagnosisService>();
 builder.Services.AddScoped<ClaudeDiagnosisService>(); // Parallel Claude service for comparison
 builder.Services.AddScoped<DiagnosisComparisonService>(); // Dual-model comparison service
 builder.Services.AddScoped<IDiagnosisService, DiagnosisService>();
+builder.Services.AddScoped<IConsultationSummaryService, ConsultationSummaryService>();
 builder.Services.AddScoped<DatabaseSeeder>();
 
 // ============================================================================

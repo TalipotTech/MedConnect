@@ -19,17 +19,69 @@ public class ConsultationsController : ControllerBase
     private readonly ILogger<ConsultationsController> _logger;
     private readonly IConsultationService _consultationService;
     private readonly IMongoDatabase _mongodb;
-    
+    private readonly IConsultationSummaryService _summaryService;
+    private readonly IErrorLogService _errorLog;
+
     public ConsultationsController(
         MedConnectDbContext context,
         ILogger<ConsultationsController> logger,
         IConsultationService consultationService,
-        IMongoDatabase mongodb)
+        IMongoDatabase mongodb,
+        IConsultationSummaryService summaryService,
+        IErrorLogService errorLog)
     {
         _context = context;
         _logger = logger;
         _consultationService = consultationService;
         _mongodb = mongodb;
+        _summaryService = summaryService;
+        _errorLog = errorLog;
+    }
+
+    /// <summary>
+    /// The latest AI summary of a consultation (case summary, likely diagnoses, suggested further
+    /// treatment), or 204 when none has been made yet.
+    /// </summary>
+    [HttpGet("{id}/ai-summary")]
+    [Authorize(Roles = "Doctor,Admin")]
+    [ProducesResponseType(typeof(MedConnect.API.Models.MongoDB.ConsultationSummaryDocument), 200)]
+    [ProducesResponseType(204)]
+    public async Task<IActionResult> GetAiSummary(long id)
+    {
+        var summary = await _summaryService.GetLatestAsync(id);
+        return summary == null ? NoContent() : Ok(summary);
+    }
+
+    /// <summary>
+    /// Make a new AI summary from what was already read from this record and the patient's other
+    /// records (the photos are not read again).
+    /// </summary>
+    [HttpPost("{id}/ai-summary")]
+    [Authorize(Roles = "Doctor,Admin")]
+    [ProducesResponseType(typeof(MedConnect.API.Models.MongoDB.ConsultationSummaryDocument), 200)]
+    [ProducesResponseType(404)]
+    public async Task<IActionResult> CreateAiSummary(long id)
+    {
+        try
+        {
+            var userId = long.TryParse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var uid) ? uid : 0;
+            return Ok(await _summaryService.GenerateAsync(id, userId));
+        }
+        catch (KeyNotFoundException)
+        {
+            return NotFound(new { message = "Consultation not found" });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error making AI summary for consultation {ConsultationId}", id);
+            var reference = await _errorLog.LogAsync("Consultation AI summary", id.ToString(), ex, HttpContext);
+            var message = ex is InvalidOperationException ? ex.Message : "The AI summary could not be made. Try again.";
+            return StatusCode(500, new
+            {
+                message = reference == null ? message : $"{message} (ref {reference})",
+                reference
+            });
+        }
     }
     
     /// <summary>
