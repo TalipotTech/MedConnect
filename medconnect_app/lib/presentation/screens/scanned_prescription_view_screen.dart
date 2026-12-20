@@ -1,6 +1,7 @@
 import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import '../widgets/refinement_results_card.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../data/models/prescription_models.dart';
@@ -631,8 +632,6 @@ class _ScannedPrescriptionViewScreenState
                                             const SizedBox(height: 12),
                                           ],
                                         ],
-                                        const _InfoRow('Read by:', 'Advanced scanning'),
-                                        const SizedBox(height: 8),
                                         if (((refinement['extractedMedicines'] as List?) ?? []).isEmpty)
                                           Text(
                                             isSelectionRefinement
@@ -646,37 +645,22 @@ class _ScannedPrescriptionViewScreenState
                                             style: TextStyle(fontWeight: FontWeight.w600),
                                           ),
                                           const SizedBox(height: 8),
-                                          ...((refinement['extractedMedicines'] as List?) ?? []).map((med) {
+                                          ...((refinement['extractedMedicines'] as List?) ?? []).whereType<Map>().map((med) {
                                             return Padding(
-                                              padding: const EdgeInsets.only(left: 12, bottom: 4),
+                                              padding: const EdgeInsets.only(left: 12, bottom: 6),
                                               child: Row(
+                                                crossAxisAlignment: CrossAxisAlignment.start,
                                                 children: [
-                                                  Icon(Icons.medication, size: 16, color: isSelectionRefinement ? Colors.green : Colors.purple),
-                                                  const SizedBox(width: 8),
-                                                  Expanded(
-                                                    child: Text(
-                                                      '${med['brandName'] ?? med['drugName']} - ${med['dosage'] ?? 'N/A'}',
-                                                      style: const TextStyle(fontSize: 14),
-                                                    ),
+                                                  Padding(
+                                                    padding: const EdgeInsets.only(top: 2),
+                                                    child: Icon(Icons.medication, size: 16, color: isSelectionRefinement ? Colors.green : Colors.purple),
                                                   ),
+                                                  const SizedBox(width: 8),
+                                                  Expanded(child: RefinedMedicineLine(medicine: med)),
                                                 ],
                                               ),
                                             );
-                                          }).toList(),
-                                        ],
-                                        if (refinement['notes'] != null) ...[
-                                          const SizedBox(height: 8),
-                                          Container(
-                                            padding: const EdgeInsets.all(8),
-                                            decoration: BoxDecoration(
-                                              color: Colors.white,
-                                              borderRadius: BorderRadius.circular(6),
-                                            ),
-                                            child: Text(
-                                              refinement['notes'],
-                                              style: const TextStyle(fontSize: 13, fontStyle: FontStyle.italic),
-                                            ),
-                                          ),
+                                          }),
                                         ],
                                       ],
                                     ),

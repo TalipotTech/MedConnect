@@ -85,7 +85,7 @@ class _RefinementTile extends StatelessWidget {
                           child: Icon(Icons.medication, size: 18, color: Colors.grey),
                         ),
                         const SizedBox(width: 8),
-                        Expanded(child: _MedicineLine(medicine: m)),
+                        Expanded(child: RefinedMedicineLine(medicine: m)),
                       ],
                     ),
                   ),
@@ -95,10 +95,12 @@ class _RefinementTile extends StatelessWidget {
   }
 }
 
-class _MedicineLine extends StatelessWidget {
+/// One medicine read by a refine: brand (or drug) name, the drug under it when both are
+/// given, then dose and frequency. Empty fields are left out rather than shown blank.
+class RefinedMedicineLine extends StatelessWidget {
   final Map medicine;
 
-  const _MedicineLine({required this.medicine});
+  const RefinedMedicineLine({super.key, required this.medicine});
 
   String? _text(String key) {
     final v = medicine[key]?.toString().trim();
