@@ -162,13 +162,28 @@ class PatientConsultationItem {
   final String? doctorName;
   final DateTime createdAt;
   final String? summaryTags;
+  // From the document itself: who issued it and what it is.
+  final String? facilityName;
+  final String? documentTitle;
+  final String? documentDate;
 
-  PatientConsultationItem({required this.id, this.doctorName, required this.createdAt, this.summaryTags});
+  PatientConsultationItem({
+    required this.id,
+    this.doctorName,
+    required this.createdAt,
+    this.summaryTags,
+    this.facilityName,
+    this.documentTitle,
+    this.documentDate,
+  });
 
   factory PatientConsultationItem.fromJson(Map<String, dynamic> json) => PatientConsultationItem(
         id: (json['id'] as num).toInt(),
         doctorName: json['doctorName'] as String?,
         createdAt: _date(json['createdAt']),
         summaryTags: json['summaryTags'] as String?,
+        facilityName: json['facilityName'] as String?,
+        documentTitle: json['documentTitle'] as String?,
+        documentDate: json['documentDate'] as String?,
       );
 }

@@ -262,6 +262,100 @@ class _ConsultationDetailScreenState extends State<ConsultationDetailScreen> {
     );
   }
 
+  Map<String, dynamic>? _mapOf(String key) {
+    final v = _extractedData?[key];
+    return v is Map ? Map<String, dynamic>.from(v) : null;
+  }
+
+  static String _clean(dynamic v) {
+    final t = v?.toString().trim() ?? '';
+    return t == 'null' ? '' : t;
+  }
+
+  static String _normalName(String name) => name.toLowerCase().replaceAll(RegExp(r'[^a-z]'), '');
+
+  /// What the document itself says: the facility that issued it, the patient's ID and name there,
+  /// and the doctors. Patients bring papers from many places, so this is kept with each record.
+  Widget _buildSourceDocumentCard() {
+    final doc = _mapOf('source_document') ?? const <String, dynamic>{};
+    final info = _mapOf('patient_info') ?? const <String, dynamic>{};
+    final nameOnDoc = _clean(info['name']);
+    final ageSex = [
+      if (_clean(info['age']).isNotEmpty) '${_clean(info['age'])} years',
+      if (_clean(info['gender']).isNotEmpty) _clean(info['gender']),
+    ].join(' · ');
+    final rows = <MapEntry<String, String>>[
+      MapEntry('Document', _clean(doc['document_title'])),
+      MapEntry('Facility', _clean(doc['facility_name'])),
+      MapEntry('Address', _clean(doc['facility_address'])),
+      MapEntry('Patient ID there', _clean(doc['facility_patient_id'])),
+      MapEntry('Name on document', nameOnDoc),
+      MapEntry('Age / sex', ageSex),
+      MapEntry('Date', _clean(doc['document_date']).isNotEmpty ? _clean(doc['document_date']) : _clean(info['date_of_visit'])),
+      MapEntry('Referred by', _clean(doc['referring_doctor'])),
+      MapEntry('Reported by', _clean(doc['reporting_doctor'])),
+    ].where((e) => e.value.isNotEmpty).toList();
+    if (rows.isEmpty) return const SizedBox.shrink();
+
+    final registered = _patient?.fullName ?? '';
+    final nameDiffers = nameOnDoc.isNotEmpty &&
+        registered.isNotEmpty &&
+        !isPlaceholderName(registered) &&
+        _normalName(nameOnDoc) != _normalName(registered);
+
+    return Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Row(
+              children: [
+                Icon(Icons.local_hospital, color: Colors.teal),
+                SizedBox(width: 8),
+                Expanded(
+                  child: Text('From this document', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            if (nameDiffers)
+              Container(
+                width: double.infinity,
+                margin: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: Colors.orange[50],
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(color: Colors.orange.shade200),
+                ),
+                child: Text(
+                  'The name on this document ($nameOnDoc) is different from the registered patient ($registered). '
+                  'Check it belongs to this patient.',
+                  style: TextStyle(fontSize: 13, color: Colors.orange[900]),
+                ),
+              ),
+            for (final row in rows)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SizedBox(
+                      width: 128,
+                      child: Text(row.key, style: TextStyle(fontSize: 13, color: Colors.grey[700])),
+                    ),
+                    Expanded(child: Text(row.value, style: const TextStyle(fontSize: 13))),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildPageChips() {
     final pages = _pages;
     return Padding(
@@ -412,6 +506,7 @@ class _ConsultationDetailScreenState extends State<ConsultationDetailScreen> {
         padding: const EdgeInsets.all(16),
         children: [
           _buildPatientDetailsCard(),
+          _buildSourceDocumentCard(),
           Card(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -686,7 +781,7 @@ class _ConsultationDetailScreenState extends State<ConsultationDetailScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Doctor: ${_consultation!['doctorName'] ?? 'Unknown'}'),
+                      Text('Uploaded by: ${_consultation!['doctorName'] ?? 'Unknown'}'),
                       Text('Patient: ${_consultation!['patientName'] ?? 'Unknown'}'),
                       Text('Confidence: ${((_consultation!['confidenceScore'] ?? 0) * 100).toStringAsFixed(1)}%'),
                       const SizedBox(height: 8),
@@ -1990,6 +2085,8 @@ class _ConsultationDetailScreenState extends State<ConsultationDetailScreen> {
         
         // Reload refinement history
         await _loadRefinementHistory();
+        // An older record gets the document's own details from the rescan: show them.
+        if (_mapOf('source_document') == null) await _loadExtractedData();
         
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(

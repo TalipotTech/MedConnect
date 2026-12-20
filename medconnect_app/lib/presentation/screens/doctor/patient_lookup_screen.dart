@@ -212,9 +212,12 @@ class _PatientLookupScreenState extends ConsumerState<PatientLookupScreen> {
           ...result.consultations.map((c) => Card(
                 child: ListTile(
                   leading: const Icon(Icons.medical_services),
-                  title: Text(c.doctorName ?? 'Consultation'),
-                  subtitle: Text(
-                      [_formatDate(c.createdAt), if (c.summaryTags != null) c.summaryTags!].join(' · ')),
+                  title: Text(c.documentTitle ?? c.doctorName ?? 'Consultation'),
+                  subtitle: Text([
+                    if (c.facilityName != null) c.facilityName!,
+                    c.documentDate ?? _formatDate(c.createdAt),
+                    if (c.summaryTags != null) c.summaryTags!,
+                  ].join(' · ')),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => context.push('/consultation/details/${c.id}'),
                 ),
