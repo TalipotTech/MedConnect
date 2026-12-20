@@ -1,4 +1,6 @@
+import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../data/models/prescription_models.dart';
@@ -64,6 +66,11 @@ class _ScannedPrescriptionViewScreenState
     // Use local API endpoint for image proxy
     final baseUrlWithoutApi = ApiConstants.apiOrigin; // suffix-only strip (Railway host starts with "api")
     return '$baseUrlWithoutApi/api/images/prescription/$imageId';
+  }
+
+  String _refinementTime(dynamic timestamp) {
+    final when = DateTime.tryParse(timestamp?.toString() ?? '')?.toLocal();
+    return when == null ? 'No timestamp' : DateFormat('d MMM yyyy, HH:mm').format(when);
   }
 
   void _watchImageSize(String url) {
@@ -170,6 +177,8 @@ class _ScannedPrescriptionViewScreenState
           final medicines = prescription.extractedData.medicines;
 
           return SingleChildScrollView(
+            // While a region is being selected, the drag draws the box instead of scrolling the page.
+            physics: _isSelectionMode ? const NeverScrollableScrollPhysics() : null,
             padding: const EdgeInsets.all(16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -292,6 +301,8 @@ class _ScannedPrescriptionViewScreenState
                           if (_isSelectionMode)
                             Positioned.fill(
                               child: GestureDetector(
+                                // Start the box where the finger went down, not after the drag slop.
+                                dragStartBehavior: DragStartBehavior.down,
                                 onPanStart: (details) {
                                   final pos = details.localPosition;
                                   
@@ -503,7 +514,8 @@ class _ScannedPrescriptionViewScreenState
                             ],
                           ),
                           const SizedBox(height: 12),
-                          ...prescription.ocrData.refinementHistory!.asMap().entries.map((entry) {
+                          // Newest first, and open, so the latest result is what you see.
+                          ...prescription.ocrData.refinementHistory!.asMap().entries.toList().reversed.map((entry) {
                             final index = entry.key;
                             final refinement = entry.value;
                             final isSelectionRefinement = refinement['refinementType'] == 'selection';
@@ -513,6 +525,7 @@ class _ScannedPrescriptionViewScreenState
                               margin: const EdgeInsets.only(bottom: 12),
                               color: isSelectionRefinement ? Colors.green[50] : Colors.purple[50],
                               child: ExpansionTile(
+                                initiallyExpanded: index == prescription.ocrData.refinementHistory!.length - 1,
                                 leading: CircleAvatar(
                                   backgroundColor: isSelectionRefinement ? Colors.green : Colors.purple,
                                   child: Icon(
@@ -546,7 +559,7 @@ class _ScannedPrescriptionViewScreenState
                                   ],
                                 ),
                                 subtitle: Text(
-                                  refinement['timestamp'] ?? 'No timestamp',
+                                  _refinementTime(refinement['timestamp']),
                                   style: const TextStyle(fontSize: 12),
                                 ),
                                 children: [
@@ -618,11 +631,16 @@ class _ScannedPrescriptionViewScreenState
                                             const SizedBox(height: 12),
                                           ],
                                         ],
-                                        if (refinement['model'] != null) ...[
-                                          _InfoRow('Model:', refinement['model']),
-                                          const SizedBox(height: 8),
-                                        ],
-                                        if (refinement['extractedMedicines'] != null) ...[
+                                        const _InfoRow('Read by:', 'Advanced scanning'),
+                                        const SizedBox(height: 8),
+                                        if (((refinement['extractedMedicines'] as List?) ?? []).isEmpty)
+                                          Text(
+                                            isSelectionRefinement
+                                                ? 'No medicines were read in this area. Try selecting the medicine lines with a little space around them.'
+                                                : 'No medicines were read in this rescan.',
+                                            style: TextStyle(fontSize: 13, color: Colors.orange[900]),
+                                          )
+                                        else ...[
                                           const Text(
                                             'Extracted Medicines:',
                                             style: TextStyle(fontWeight: FontWeight.w600),

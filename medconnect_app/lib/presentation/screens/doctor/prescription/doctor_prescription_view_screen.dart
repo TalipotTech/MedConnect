@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -261,6 +262,8 @@ class _DoctorPrescriptionViewScreenState
           final prescription = snapshot.data!;
 
           return SingleChildScrollView(
+            // While a region is being selected, the drag draws the box instead of scrolling the page.
+            physics: _isSelectionMode ? const NeverScrollableScrollPhysics() : null,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -346,6 +349,8 @@ class _DoctorPrescriptionViewScreenState
                       if (!_isSelectionMode) return IgnorePointer(child: overlay);
                       return GestureDetector(
                         behavior: HitTestBehavior.opaque,
+                        // Start the box where the finger went down, not after the drag slop.
+                        dragStartBehavior: DragStartBehavior.down,
                         onPanStart: _onPanStart,
                         onPanUpdate: _onPanUpdate,
                         onPanEnd: (details) {
