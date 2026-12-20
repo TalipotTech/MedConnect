@@ -17,6 +17,8 @@ import '../../data/models/patient_lookup_models.dart';
 import '../../data/models/patient_model.dart';
 import '../../data/repositories/patient_repository.dart';
 import 'doctor/patient_lookup_screen.dart' show CreatePatientArgs, isPlaceholderName;
+import '../widgets/extraction_compare.dart';
+import '../../core/network/api_error.dart';
 
 class ConsultationDetailScreen extends StatefulWidget {
   final int consultationId;
@@ -52,7 +54,18 @@ class _ConsultationDetailScreenState extends State<ConsultationDetailScreen> {
   double _confidenceThreshold = 0.7; // 70% threshold
   List<Map<String, dynamic>> _refinementHistory = [];
   Map<String, dynamic>? _selectedRefinement;
-  
+
+  // The first reading, kept so a rescan can be compared with it and the main view restored.
+  Map<String, dynamic>? _originalExtractedData;
+  String? _mainViewLabel; // what the main view shows when it isn't the first reading
+
+  // AI summary and suggestions at the top (made once, then stored)
+  Map<String, dynamic>? _aiSummary;
+  bool _summaryLoading = false;
+  bool _summaryRequested = false;
+  bool _summaryStale = false;
+  String? _summaryError;
+
   // Zoom and region selection
   final TransformationController _transformationController = TransformationController();
   final GlobalKey _imageKey = GlobalKey();
@@ -358,6 +371,222 @@ class _ConsultationDetailScreenState extends State<ConsultationDetailScreen> {
     );
   }
 
+  /// Shows the stored AI summary; the first time a record is opened, makes one automatically.
+  Future<void> _loadAiSummary({bool regenerate = false}) async {
+    if (!regenerate && _summaryRequested) return;
+    _summaryRequested = true;
+    setState(() {
+      _summaryLoading = true;
+      _summaryError = null;
+    });
+    try {
+      Map<String, dynamic>? summary;
+      if (!regenerate) {
+        final existing = await _apiClient.get('/consultations/${widget.consultationId}/ai-summary');
+        if (existing.data is Map) summary = Map<String, dynamic>.from(existing.data as Map);
+      }
+      if (summary == null) {
+        final made = await _apiClient.post(
+          '/consultations/${widget.consultationId}/ai-summary',
+          options: Options(receiveTimeout: const Duration(minutes: 3)),
+        );
+        if (made.data is Map) summary = Map<String, dynamic>.from(made.data as Map);
+      }
+      if (mounted) {
+        setState(() {
+          _aiSummary = summary;
+          _summaryStale = false;
+          _summaryLoading = false;
+        });
+      }
+    } catch (e) {
+      final forbidden = e is DioException && e.response?.statusCode == 403;
+      if (mounted) {
+        setState(() {
+          _summaryLoading = false;
+          // Roles without access simply don't see the card.
+          _summaryError = forbidden ? null : friendlyApiError(e, fallback: 'The AI summary could not be made. Try again.');
+          if (forbidden) _summaryRequested = true;
+        });
+      }
+    }
+  }
+
+  Widget _buildAiSummaryCard() {
+    if (!_summaryRequested || (_aiSummary == null && !_summaryLoading && _summaryError == null)) {
+      return const SizedBox.shrink();
+    }
+    final doc = _aiSummary;
+    final s = doc?['summary'] is Map ? Map<String, dynamic>.from(doc!['summary'] as Map) : const <String, dynamic>{};
+    List<Map<String, dynamic>> maps(String key) => (s[key] as List? ?? const [])
+        .whereType<Map>()
+        .map((m) => Map<String, dynamic>.from(m))
+        .toList();
+    List<String> strings(String key) =>
+        (s[key] as List? ?? const []).map(_clean).where((t) => t.isNotEmpty).toList();
+
+    final diagnoses = maps('likely_diagnoses').where((d) => _clean(d['name']).isNotEmpty).toList();
+    final treatment = strings('treatment_suggestions');
+    final tests = maps('tests_to_consider').where((t) => _clean(t['name']).isNotEmpty).toList();
+    final redFlags = strings('red_flags');
+    final followUp = _clean(s['follow_up']);
+    final otherRecords = (doc?['other_records'] as List? ?? const [])
+        .whereType<Map>()
+        .map((r) => [_clean(r['title']), _clean(r['facility']), _clean(r['date'])].where((t) => t.isNotEmpty).join(' · '))
+        .where((t) => t.isNotEmpty)
+        .toList();
+
+    Widget heading(String text, IconData icon, Color color) => Padding(
+          padding: const EdgeInsets.only(top: 12, bottom: 4),
+          child: Row(
+            children: [
+              Icon(icon, size: 16, color: color),
+              const SizedBox(width: 6),
+              Text(text, style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: color)),
+            ],
+          ),
+        );
+    Widget bullet(String text, {String? detail}) => Padding(
+          padding: const EdgeInsets.only(left: 4, bottom: 4),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('• $text', style: const TextStyle(fontSize: 13)),
+              if (detail != null && detail.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(left: 10),
+                  child: Text(detail, style: TextStyle(fontSize: 12, color: Colors.grey[700])),
+                ),
+            ],
+          ),
+        );
+
+    return Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      color: Colors.indigo.shade50,
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.auto_awesome, color: Colors.indigo),
+                const SizedBox(width: 8),
+                const Expanded(
+                  child: Text('AI summary & suggestions',
+                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.indigo)),
+                ),
+                if (!_summaryLoading && doc != null)
+                  TextButton.icon(
+                    onPressed: () => _loadAiSummary(regenerate: true),
+                    icon: const Icon(Icons.refresh, size: 18),
+                    label: const Text('Update'),
+                  ),
+              ],
+            ),
+            if (_summaryLoading)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 12),
+                child: Row(
+                  children: [
+                    SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+                    SizedBox(width: 12),
+                    Expanded(child: Text('Preparing the summary and suggestions…')),
+                  ],
+                ),
+              )
+            else if (_summaryError != null && doc == null) ...[
+              const SizedBox(height: 6),
+              Text(_summaryError!, style: TextStyle(color: Colors.red[800], fontSize: 13)),
+              TextButton(onPressed: () => _loadAiSummary(regenerate: true), child: const Text('Try again')),
+            ] else if (doc != null) ...[
+              if (_summaryStale)
+                Container(
+                  width: double.infinity,
+                  margin: const EdgeInsets.only(top: 6),
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: Colors.amber.shade100,
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: const Text('Made before the latest rescan. Tap Update to include it.',
+                      style: TextStyle(fontSize: 12)),
+                ),
+              if (_summaryError != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(_summaryError!, style: TextStyle(color: Colors.red[800], fontSize: 12)),
+                ),
+              const SizedBox(height: 6),
+              if (_clean(s['case_summary']).isNotEmpty)
+                Text(_clean(s['case_summary']), style: const TextStyle(fontSize: 14, height: 1.35)),
+              if (redFlags.isNotEmpty)
+                Container(
+                  width: double.infinity,
+                  margin: const EdgeInsets.only(top: 10),
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: Colors.red.shade50,
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(color: Colors.red.shade200),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Red flags',
+                          style: TextStyle(fontWeight: FontWeight.bold, color: Colors.red[800], fontSize: 13)),
+                      for (final flag in redFlags)
+                        Text('• $flag', style: TextStyle(fontSize: 13, color: Colors.red[900])),
+                    ],
+                  ),
+                ),
+              if (diagnoses.isNotEmpty) ...[
+                heading('Likely diagnosis', Icons.medical_services, Colors.indigo),
+                for (final d in diagnoses)
+                  bullet(
+                    (d['confidence'] is num)
+                        ? '${_clean(d['name'])} — ${((d['confidence'] as num) * 100).round()}%'
+                        : _clean(d['name']),
+                    detail: _clean(d['reasoning']),
+                  ),
+              ],
+              if (treatment.isNotEmpty) ...[
+                heading('Suggested further treatment', Icons.healing, Colors.green.shade800),
+                for (final t in treatment) bullet(t),
+              ],
+              if (tests.isNotEmpty) ...[
+                heading('Tests to consider', Icons.biotech, Colors.teal.shade800),
+                for (final t in tests)
+                  bullet(
+                    _clean(t['priority']).isEmpty ? _clean(t['name']) : '${_clean(t['name'])} (${_clean(t['priority'])})',
+                    detail: _clean(t['reason']),
+                  ),
+              ],
+              if (followUp.isNotEmpty) ...[
+                heading('Follow up', Icons.event, Colors.blueGrey.shade700),
+                Text(followUp, style: const TextStyle(fontSize: 13)),
+              ],
+              const SizedBox(height: 10),
+              Text(
+                [
+                  doc['used_advanced_rescan'] == true ? 'Based on the advanced rescan of this record' : 'Based on this record',
+                  if (otherRecords.isNotEmpty) 'and ${otherRecords.length} other record${otherRecords.length == 1 ? '' : 's'}: ${otherRecords.join('; ')}',
+                ].join(' '),
+                style: TextStyle(fontSize: 11, color: Colors.grey[700]),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'AI suggestions for reference only. The treating doctor makes the diagnosis and treatment decisions.',
+                style: TextStyle(fontSize: 11, fontStyle: FontStyle.italic, color: Colors.grey[700]),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildPageChips() {
     final pages = _pages;
     return Padding(
@@ -422,9 +651,13 @@ class _ConsultationDetailScreenState extends State<ConsultationDetailScreen> {
           }
           
           print('Final _extractedData: $_extractedData');
+          _originalExtractedData = _extractedData;
+          _mainViewLabel = null;
           _isLoading = false;
         });
-        
+
+        _loadAiSummary();
+
         // Load region extraction history
         await _loadRegionExtractionHistory();
         
@@ -507,6 +740,7 @@ class _ConsultationDetailScreenState extends State<ConsultationDetailScreen> {
         physics: _isSelectingRegion ? const NeverScrollableScrollPhysics() : null,
         padding: const EdgeInsets.all(16),
         children: [
+          _buildAiSummaryCard(),
           _buildPatientDetailsCard(),
           _buildSourceDocumentCard(),
           Card(
@@ -917,6 +1151,33 @@ class _ConsultationDetailScreenState extends State<ConsultationDetailScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                if (_mainViewLabel != null)
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 12),
+                    padding: const EdgeInsets.fromLTRB(10, 6, 4, 6),
+                    decoration: BoxDecoration(
+                      color: Colors.purple.shade50,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: Colors.purple.shade200),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.swap_horiz, size: 18, color: Colors.purple),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text('Showing: $_mainViewLabel',
+                              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                        ),
+                        TextButton(
+                          onPressed: () => setState(() {
+                            _extractedData = _originalExtractedData;
+                            _mainViewLabel = null;
+                          }),
+                          child: const Text('Back to original'),
+                        ),
+                      ],
+                    ),
+                  ),
                 // User-friendly formatted view
                 _buildFormattedDataView(),
                 
@@ -1770,7 +2031,7 @@ class _ConsultationDetailScreenState extends State<ConsultationDetailScreen> {
                       SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          'Original extraction is preserved. Compare different refinements below.',
+                          'The original scan is kept. Tap a rescan to see what changed, with differences marked.',
                           style: TextStyle(fontSize: 12, color: Colors.blue),
                         ),
                       ),
@@ -1799,7 +2060,7 @@ class _ConsultationDetailScreenState extends State<ConsultationDetailScreen> {
                       ),
                       trailing: isSelected
                           ? const Icon(Icons.check_circle, color: Colors.green)
-                          : const Icon(Icons.visibility),
+                          : const Icon(Icons.compare_arrows),
                       onTap: () {
                         setState(() {
                           _selectedRefinement = isSelected ? null : refinement;
@@ -1811,49 +2072,64 @@ class _ConsultationDetailScreenState extends State<ConsultationDetailScreen> {
                 if (_selectedRefinement != null) ...[
                   const Divider(),
                   Container(
-                    padding: const EdgeInsets.all(16),
+                    padding: const EdgeInsets.fromLTRB(8, 8, 8, 16),
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            const Text('Refinement Data:', style: TextStyle(fontWeight: FontWeight.bold)),
-                            Row(
-                              children: [
-                                ElevatedButton.icon(
+                            const Expanded(
+                              child: Text('Compared with the original scan',
+                                  style: TextStyle(fontWeight: FontWeight.bold)),
+                            ),
+                            IconButton(
+                              icon: const Icon(Icons.close, size: 20),
+                              tooltip: 'Close',
+                              onPressed: () => setState(() => _selectedRefinement = null),
+                            ),
+                          ],
+                        ),
+                        ExtractionCompareView(
+                          left: _originalExtractedData ?? const <String, dynamic>{},
+                          right: Map<String, dynamic>.from(_selectedRefinement!['refinedData'] as Map),
+                          leftTitle: 'Original scan',
+                          leftSubtitle:
+                              'Confidence ${(((_consultation?['confidenceScore'] ?? 0) as num) * 100).toStringAsFixed(0)}%',
+                          rightTitle: 'Advanced rescan',
+                          rightSubtitle: '${_refinementTime(_selectedRefinement!)} · '
+                              'Confidence ${(((_selectedRefinement!['confidenceScore'] ?? 0) as num) * 100).toStringAsFixed(0)}%',
+                        ),
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: ElevatedButton.icon(
                                   onPressed: () {
+                                    final label = 'Advanced rescan of ${_refinementTime(_selectedRefinement!)}';
                                     setState(() {
-                                      _extractedData = _selectedRefinement!['refinedData'];
+                                      _extractedData = Map<String, dynamic>.from(_selectedRefinement!['refinedData'] as Map);
+                                      _mainViewLabel = label;
+                                      _extractedDataExpanded = true;
                                       _selectedRefinement = null;
                                     });
                                     ScaffoldMessenger.of(context).showSnackBar(
                                       const SnackBar(
-                                        content: Text('📊 Viewing refinement data above'),
-                                        duration: Duration(seconds: 2),
+                                        content: Text('Extracted Medical Data now shows this rescan. "Back to original" switches it back.'),
+                                        duration: Duration(seconds: 3),
                                       ),
                                     );
                                   },
                                   icon: const Icon(Icons.swap_horiz, size: 16),
-                                  label: const Text('Load Above', style: TextStyle(fontSize: 12)),
+                                  label: const Text('Use this rescan in the main view', style: TextStyle(fontSize: 12)),
                                   style: ElevatedButton.styleFrom(
                                     backgroundColor: Colors.purple,
                                     foregroundColor: Colors.white,
-                                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                                   ),
                                 ),
-                                const SizedBox(width: 8),
-                                IconButton(
-                                  icon: const Icon(Icons.close, size: 20),
-                                  onPressed: () => setState(() => _selectedRefinement = null),
-                                ),
-                              ],
                             ),
                           ],
                         ),
-                        const SizedBox(height: 12),
-                        // Formatted view
-                        _buildFormattedRefinementData(_selectedRefinement!['refinedData']),
                         // Raw JSON view
                         const SizedBox(height: 12),
                         ExpansionTile(
@@ -1991,6 +2267,7 @@ class _ConsultationDetailScreenState extends State<ConsultationDetailScreen> {
                             onPressed: () {
                               setState(() {
                                 _extractedData = _selectedRegionExtraction!['extractedData'];
+                                _mainViewLabel = 'Selected area scan of ${_formatTimestamp('${_selectedRegionExtraction!['createdAt'] ?? _selectedRegionExtraction!['timestamp']}')}';
                                 _selectedRegionExtraction = null;
                               });
                               ScaffoldMessenger.of(context).showSnackBar(
@@ -2061,6 +2338,10 @@ class _ConsultationDetailScreenState extends State<ConsultationDetailScreen> {
     );
   }
 
+  String _refinementTime(Map<String, dynamic> refinement) =>
+      _formatTimestamp(DateTime.tryParse('${refinement['createdAt']}')?.toLocal().toIso8601String() ??
+          '${refinement['createdAt']}');
+
   String _formatTimestamp(String timestamp) {
     try {
       final dt = DateTime.parse(timestamp);
@@ -2087,6 +2368,7 @@ class _ConsultationDetailScreenState extends State<ConsultationDetailScreen> {
         
         // Reload refinement history
         await _loadRefinementHistory();
+        if (_aiSummary != null && mounted) setState(() => _summaryStale = true);
         // An older record gets the document's own details from the rescan: show them.
         if (_mapOf('source_document') == null) await _loadExtractedData();
         
@@ -2162,9 +2444,11 @@ class _ConsultationDetailScreenState extends State<ConsultationDetailScreen> {
             Colors.purple,
           ),
 
-        // Vital Signs
-        if (data['vital_signs'] != null && data['vital_signs'] is Map)
-          _buildVitalSignsSection(Map<String, dynamic>.from(data['vital_signs'])),
+        // Vital Signs (a rescan names them 'vitals')
+        if (data['vital_signs'] is Map)
+          _buildVitalSignsSection(Map<String, dynamic>.from(data['vital_signs']))
+        else if (data['vitals'] is Map)
+          _buildVitalSignsSection(Map<String, dynamic>.from(data['vitals'])),
 
         // Physical Examination
         if (data['physical_examination'] != null)
@@ -2175,9 +2459,11 @@ class _ConsultationDetailScreenState extends State<ConsultationDetailScreen> {
             Colors.teal,
           ),
 
-        // Diagnosis
-        if (data['diagnosis'] != null && data['diagnosis'] is Map)
-          _buildDiagnosisSection(Map<String, dynamic>.from(data['diagnosis'])),
+        // Diagnosis (a rescan gives a plain list)
+        if (data['diagnosis'] is Map)
+          _buildDiagnosisSection(Map<String, dynamic>.from(data['diagnosis']))
+        else if (data['diagnosis'] is List && _readableList(data['diagnosis']).isNotEmpty)
+          _buildListSection('Diagnosis', _readableList(data['diagnosis']), Icons.medical_information, Colors.indigo),
 
         // Follow Up
         if (data['follow_up'] != null)
