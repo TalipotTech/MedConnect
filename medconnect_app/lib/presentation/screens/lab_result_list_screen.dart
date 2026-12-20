@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import '../../data/models/lab_result_models.dart';
+import '../../data/models/patient_lookup_models.dart';
 import '../../data/repositories/lab_result_repository.dart';
 import 'lab_result_detail_screen.dart';
-import 'lab_result_scan_screen.dart';
 
 class LabResultListScreen extends ConsumerStatefulWidget {
   final int patientId;
@@ -20,7 +21,8 @@ class LabResultListScreen extends ConsumerStatefulWidget {
 }
 
 class _LabResultListScreenState extends ConsumerState<LabResultListScreen> {
-  late Future<List<LabResultSummary>> _labResultsFuture;
+  /// Lab module results, and lab reports added through New Consultation.
+  late Future<(List<LabResultSummary>, List<PatientLabResultItem>)> _labResultsFuture;
 
   @override
   void initState() {
@@ -31,8 +33,41 @@ class _LabResultListScreenState extends ConsumerState<LabResultListScreen> {
   void _loadLabResults() {
     final repository = ref.read(labResultRepositoryProvider);
     setState(() {
-      _labResultsFuture = repository.getPatientLabResults(widget.patientId);
+      _labResultsFuture = () async {
+        final results = await Future.wait([
+          // The older lab module list; an error there shouldn't hide the reports.
+          repository.getPatientLabResults(widget.patientId).catchError((_) => <LabResultSummary>[]),
+          repository.getConsultationLabReports(widget.patientId),
+        ]);
+        return (results[0] as List<LabResultSummary>, results[1] as List<PatientLabResultItem>);
+      }();
     });
+  }
+
+  Future<void> _addLabReport() async {
+    // Read like a New Consultation, so the report is also used by the AI analyses.
+    await context.push('/consultation/capture/${widget.patientId}');
+    if (mounted) _loadLabResults();
+  }
+
+  Widget _buildReportCard(PatientLabResultItem report) {
+    final d = report.testDate;
+    return Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      child: ListTile(
+        leading: const Icon(Icons.biotech, color: Colors.deepPurple),
+        title: Text(report.resultType),
+        subtitle: Text([
+          if (report.labName != null) report.labName!,
+          '${d.day}/${d.month}/${d.year}',
+        ].join(' · ')),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () async {
+          await context.push('/consultation/details/${report.consultationId ?? report.id}');
+          if (mounted) _loadLabResults();
+        },
+      ),
+    );
   }
 
   @override
@@ -46,7 +81,7 @@ class _LabResultListScreenState extends ConsumerState<LabResultListScreen> {
         onRefresh: () async {
           _loadLabResults();
         },
-        child: FutureBuilder<List<LabResultSummary>>(
+        child: FutureBuilder<(List<LabResultSummary>, List<PatientLabResultItem>)>(
           future: _labResultsFuture,
           builder: (context, snapshot) {
             if (snapshot.connectionState == ConnectionState.waiting) {
@@ -80,9 +115,10 @@ class _LabResultListScreenState extends ConsumerState<LabResultListScreen> {
               );
             }
 
-            final labResults = snapshot.data ?? [];
+            final labResults = snapshot.data?.$1 ?? const <LabResultSummary>[];
+            final reports = snapshot.data?.$2 ?? const <PatientLabResultItem>[];
 
-            if (labResults.isEmpty) {
+            if (labResults.isEmpty && reports.isEmpty) {
               return Center(
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
@@ -95,8 +131,9 @@ class _LabResultListScreenState extends ConsumerState<LabResultListScreen> {
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      'Upload a lab result to get started',
+                      'Tap Add lab report to photograph one. It is also used in the AI analysis.',
                       style: Theme.of(context).textTheme.bodySmall,
+                      textAlign: TextAlign.center,
                     ),
                   ],
                 ),
@@ -105,9 +142,10 @@ class _LabResultListScreenState extends ConsumerState<LabResultListScreen> {
 
             return ListView.builder(
               padding: const EdgeInsets.all(16),
-              itemCount: labResults.length,
+              itemCount: reports.length + labResults.length,
               itemBuilder: (context, index) {
-                final labResult = labResults[index];
+                if (index < reports.length) return _buildReportCard(reports[index]);
+                final labResult = labResults[index - reports.length];
                 return _LabResultCard(
                   labResult: labResult,
                   onTap: () async {
@@ -130,21 +168,9 @@ class _LabResultListScreenState extends ConsumerState<LabResultListScreen> {
         ),
       ),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: () async {
-          final result = await Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (context) => LabResultScanScreen(
-                patientId: widget.patientId,
-              ),
-            ),
-          );
-          if (result == true) {
-            _loadLabResults();
-          }
-        },
+        onPressed: _addLabReport,
         icon: const Icon(Icons.camera_alt),
-        label: const Text('Upload Lab Result'),
+        label: const Text('Add lab report'),
       ),
     );
   }

@@ -19,18 +19,29 @@ public interface IConsultationSummaryService
 {
     Task<ConsultationSummaryDocument?> GetLatestAsync(long consultationId);
     Task<ConsultationSummaryDocument> GenerateAsync(long consultationId, long userId);
+
+    /// <summary>The latest health-state analysis of a patient (with Stale set), or null.</summary>
+    Task<PatientHealthStateDocument?> GetPatientStateAsync(long patientId);
+
+    /// <summary>Analyses everything read for the patient: current health state and immediate actions.</summary>
+    Task<PatientHealthStateDocument> GeneratePatientStateAsync(long patientId, long userId);
 }
 
 public class ConsultationSummaryService : IConsultationSummaryService
 {
     private const int MaxOtherRecords = 5;
     private const int MaxRecordChars = 6000;
+    private const int MaxPatientRecords = 10;
+    private const int MaxPatientPrescriptions = 5;
 
     private readonly MedConnectDbContext _context;
     private readonly IMongoDatabase _mongodb;
     private readonly IGeminiApiClient _gemini;
     private readonly ILogger<ConsultationSummaryService> _logger;
     private readonly IMongoCollection<ConsultationSummaryDocument> _summaries;
+    private readonly IMongoCollection<PatientHealthStateDocument> _healthStates;
+    private readonly IMongoCollection<PrescriptionDocument> _prescriptions;
+    private readonly IMongoCollection<PrescriptionDocument> _doctorPrescriptions;
 
     public ConsultationSummaryService(
         MedConnectDbContext context,
@@ -43,6 +54,9 @@ public class ConsultationSummaryService : IConsultationSummaryService
         _gemini = gemini;
         _logger = logger;
         _summaries = mongodb.GetCollection<ConsultationSummaryDocument>("consultation_summaries");
+        _healthStates = mongodb.GetCollection<PatientHealthStateDocument>("patient_health_states");
+        _prescriptions = mongodb.GetCollection<PrescriptionDocument>("prescriptions");
+        _doctorPrescriptions = mongodb.GetCollection<PrescriptionDocument>("doctor_prescriptions");
     }
 
     public async Task<ConsultationSummaryDocument?> GetLatestAsync(long consultationId) =>
@@ -99,7 +113,7 @@ public class ConsultationSummaryService : IConsultationSummaryService
         _logger.LogInformation("Generating AI summary for consultation {ConsultationId} with {Others} other records",
             consultationId, otherReadings.Count);
         var response = await _gemini.GenerateContentAsync(_gemini.FlashModel, requestBody, TimeSpan.FromMinutes(2));
-        var summary = ParseSummary(response);
+        var summary = ParseJson<ConsultationSummary>(response, "AI summary");
 
         var document = new ConsultationSummaryDocument
         {
@@ -114,6 +128,237 @@ public class ConsultationSummaryService : IConsultationSummaryService
         };
         await _summaries.InsertOneAsync(document);
         return document;
+    }
+
+    public async Task<PatientHealthStateDocument?> GetPatientStateAsync(long patientId)
+    {
+        var state = await _healthStates.Find(s => s.PatientId == patientId)
+            .SortByDescending(s => s.CreatedAt)
+            .FirstOrDefaultAsync();
+        if (state == null) return null;
+
+        var since = state.CreatedAt;
+        var phone = await _context.Patients.Where(p => p.Id == patientId).Select(p => p.Phone).FirstOrDefaultAsync();
+        var last10 = IPatientLookupService.NormalizePhone(phone);
+        state.Stale =
+            await _context.Consultations.AnyAsync(c => c.PatientId == patientId && c.CreatedAt > since)
+            || (last10 != null && await _context.ProviderPrescriptions.AnyAsync(pp =>
+                pp.PatientPhoneNo != null && pp.PatientPhoneNo.EndsWith(last10) && pp.CreatedAt > since))
+            || await _prescriptions.Find(d => d.PatientId == patientId && d.CreatedAt > since).AnyAsync()
+            || await _doctorPrescriptions.Find(d => d.PatientId == patientId && d.CreatedAt > since).AnyAsync()
+            || await _mongodb.GetCollection<BsonDocument>("ocr_refinements")
+                .Find(Builders<BsonDocument>.Filter.Gt("createdAt", since)
+                      & Builders<BsonDocument>.Filter.In("consultationId",
+                          await _context.Consultations.Where(c => c.PatientId == patientId).Select(c => c.Id).ToListAsync()))
+                .AnyAsync();
+        return state;
+    }
+
+    public async Task<PatientHealthStateDocument> GeneratePatientStateAsync(long patientId, long userId)
+    {
+        var patient = await _context.Patients.AsNoTracking().FirstOrDefaultAsync(p => p.Id == patientId)
+                      ?? throw new KeyNotFoundException($"Patient {patientId} not found");
+
+        // Consultation notes, lab and scan reports, newest first.
+        var consultations = await _context.Consultations
+            .Where(c => c.PatientId == patientId)
+            .OrderByDescending(c => c.CreatedAt)
+            .Take(MaxPatientRecords)
+            .Select(c => new { c.Id, c.MongoDocumentId, c.CreatedAt })
+            .ToListAsync();
+        var records = new List<(HealthStateSource Source, BsonDocument Reading)>();
+        foreach (var c in consultations)
+        {
+            var (reading, _) = await LoadReadingAsync(c.Id, c.MongoDocumentId);
+            if (reading == null) continue;
+            var doc = reading.GetValue("source_document", BsonNull.Value) as BsonDocument;
+            records.Add((new HealthStateSource
+            {
+                Kind = "record",
+                Title = Text(doc, "document_title"),
+                Facility = Text(doc, "facility_name"),
+                Date = Text(doc, "document_date") ?? c.CreatedAt.ToString("yyyy-MM-dd")
+            }, reading));
+        }
+
+        var prescriptions = await LoadPrescriptionsAsync(patient);
+        if (records.Count == 0 && prescriptions.Count == 0)
+            throw new InvalidOperationException("There are no records for this patient yet. Add a consultation, report or prescription first.");
+
+        var prompt = BuildPatientStatePrompt(patient, records, prescriptions);
+        var requestBody = new
+        {
+            contents = new[] { new { role = "user", parts = new[] { new { text = prompt } } } },
+            generationConfig = new
+            {
+                temperature = 0.2,
+                maxOutputTokens = 4096,
+                responseMimeType = "application/json"
+            }
+        };
+
+        _logger.LogInformation("Generating health state for patient {PatientId} from {Records} records and {Prescriptions} prescriptions",
+            patientId, records.Count, prescriptions.Count);
+        var response = await _gemini.GenerateContentAsync(_gemini.FlashModel, requestBody, TimeSpan.FromMinutes(2));
+        var state = ParseJson<PatientHealthState>(response, "health state analysis");
+
+        var document = new PatientHealthStateDocument
+        {
+            PatientId = patientId,
+            State = state,
+            Sources = records.Select(r => r.Source).Concat(prescriptions.Select(p => p.Source)).ToList(),
+            ModelUsed = _gemini.FlashModel,
+            CreatedBy = userId,
+            CreatedAt = DateTime.UtcNow
+        };
+        await _healthStates.InsertOneAsync(document);
+        return document;
+    }
+
+    /// <summary>
+    /// The patient's newest prescriptions from every source (pharmacy scans by phone, patient
+    /// uploads, doctor scans): date, diagnosis and medicines only.
+    /// </summary>
+    private async Task<List<(HealthStateSource Source, string Json)>> LoadPrescriptionsAsync(Models.Patient patient)
+    {
+        var docs = new List<(PrescriptionDocument Doc, string SourceName)>();
+        try
+        {
+            var last10 = IPatientLookupService.NormalizePhone(patient.Phone);
+            if (last10 != null)
+            {
+                var facility = await (
+                        from pp in _context.ProviderPrescriptions.AsNoTracking()
+                        where pp.PatientPhoneNo != null && pp.PatientPhoneNo.EndsWith(last10)
+                        join pr in _context.Providers.AsNoTracking() on pp.ProviderId equals pr.Id into prs
+                        from pr in prs.DefaultIfEmpty()
+                        orderby pp.CreatedAt descending
+                        select new { pp.MongoDocumentId, ProviderName = pr != null ? pr.BusinessName : null })
+                    .Take(MaxPatientPrescriptions)
+                    .ToListAsync();
+                var ids = facility.Select(f => f.MongoDocumentId).ToList();
+                var found = ids.Count == 0
+                    ? new List<PrescriptionDocument>()
+                    : await _prescriptions.Find(d => ids.Contains(d.Id!)).ToListAsync();
+                foreach (var f in facility)
+                {
+                    var doc = found.FirstOrDefault(d => d.Id == f.MongoDocumentId);
+                    if (doc != null) docs.Add((doc, f.ProviderName ?? "Pharmacy scan"));
+                }
+            }
+
+            var own = await _prescriptions.Find(d => d.PatientId == patient.Id && d.ScanType != "provider")
+                .SortByDescending(d => d.CreatedAt).Limit(MaxPatientPrescriptions).ToListAsync();
+            docs.AddRange(own.Select(d => (d, "Patient upload")));
+            var doctor = await _doctorPrescriptions.Find(d => d.PatientId == patient.Id)
+                .SortByDescending(d => d.CreatedAt).Limit(MaxPatientPrescriptions).ToListAsync();
+            docs.AddRange(doctor.Select(d => (d, "Doctor scan")));
+        }
+        catch (Exception ex)
+        {
+            // The analysis still runs on the consultation records.
+            _logger.LogWarning(ex, "Could not load prescriptions for patient {PatientId}", patient.Id);
+        }
+
+        return docs
+            .GroupBy(d => d.Doc.Id).Select(g => g.First())
+            .OrderByDescending(d => d.Doc.CreatedAt)
+            .Take(MaxPatientPrescriptions)
+            .Select(d =>
+            {
+                var ocr = d.Doc.OcrData;
+                var date = ocr.PatientInfo?.DateOfVisit ?? ocr.PrescriptionDate ?? d.Doc.CreatedAt.ToString("yyyy-MM-dd");
+                var diagnosis = ocr.DiagnosisList?.Where(x => !string.IsNullOrWhiteSpace(x)).ToList() ?? new List<string>();
+                if (diagnosis.Count == 0 && !string.IsNullOrWhiteSpace(ocr.Diagnosis)) diagnosis.Add(ocr.Diagnosis.Trim());
+                var json = JsonSerializer.Serialize(new
+                {
+                    date,
+                    clinic = ocr.DoctorInfo?.HospitalName,
+                    diagnosis,
+                    vitals = ocr.Vitals == null ? null : new
+                    {
+                        bp = ocr.Vitals.BloodPressure,
+                        pulse = ocr.Vitals.Pulse,
+                        temperature = ocr.Vitals.Temperature,
+                        weight = ocr.Vitals.Weight,
+                        spo2 = ocr.Vitals.SpO2
+                    },
+                    medicines = d.Doc.Medicines.Select(m => string.Join(" ",
+                        new[] { m.Name, m.Dosage, m.Frequency, m.Duration }.Where(x => !string.IsNullOrWhiteSpace(x))))
+                });
+                return (new HealthStateSource
+                {
+                    Kind = "prescription",
+                    Title = "Prescription",
+                    Facility = ocr.DoctorInfo?.HospitalName ?? d.SourceName,
+                    Date = date
+                }, json.Length <= MaxRecordChars ? json : json[..MaxRecordChars]);
+            })
+            .ToList();
+    }
+
+    private static string BuildPatientStatePrompt(
+        Models.Patient patient,
+        List<(HealthStateSource Source, BsonDocument Reading)> records,
+        List<(HealthStateSource Source, string Json)> prescriptions)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine("You are a clinical decision support assistant for doctors in India (Kerala). Your output is advisory; the treating doctor decides.");
+        sb.AppendLine("Below is everything read so far for one patient: consultation notes, lab and scan reports and prescriptions, from different hospitals, labs, pharmacies and dates.");
+        sb.AppendLine($"TODAY: {DateTime.UtcNow:yyyy-MM-dd}");
+
+        var demographics = new List<string>();
+        if (patient.DateOfBirth is { } dob)
+        {
+            var today = DateOnly.FromDateTime(DateTime.UtcNow);
+            var age = today.Year - dob.Year - (today < dob.AddYears(today.Year - dob.Year) ? 1 : 0);
+            demographics.Add($"{age} years");
+        }
+        if (!string.IsNullOrWhiteSpace(patient.Gender)) demographics.Add(patient.Gender!);
+        if (!string.IsNullOrWhiteSpace(patient.BloodGroup)) demographics.Add($"blood group {patient.BloodGroup}");
+        if (demographics.Count > 0) sb.AppendLine($"REGISTERED PATIENT: {string.Join(", ", demographics)}");
+        sb.AppendLine();
+
+        if (records.Count > 0)
+        {
+            sb.AppendLine("=== RECORDS (newest first) ===");
+            for (var i = 0; i < records.Count; i++)
+            {
+                var s = records[i].Source;
+                sb.AppendLine($"-- Record {i + 1}: {s.Title ?? "document"}, {s.Facility ?? "facility not stated"}, {s.Date ?? "date not stated"}");
+                sb.AppendLine(Json(records[i].Reading));
+            }
+            sb.AppendLine();
+        }
+        if (prescriptions.Count > 0)
+        {
+            sb.AppendLine("=== PRESCRIPTIONS (newest first) ===");
+            foreach (var p in prescriptions) sb.AppendLine(p.Json);
+            sb.AppendLine();
+        }
+
+        sb.AppendLine(@"Return ONLY this JSON object:
+{
+  ""status"": ""stable | needs_attention | urgent"",
+  ""headline"": ""one line for the doctor, e.g. 'Anaemia with low Hb on the latest report; needs review this week'"",
+  ""current_state"": ""2-4 sentences: the patient's health now, putting the latest findings and results together and noting what has changed over time"",
+  ""active_problems"": [ { ""name"": ""..."", ""status"": ""active | improving | controlled | resolved?"", ""since"": ""date or period if known"" } ],
+  ""current_medicines"": [ ""medicine and dose from the latest prescriptions that are probably still being taken"" ],
+  ""immediate_actions"": [ { ""action"": ""a concrete step for the doctor now"", ""priority"": ""Urgent|High|Routine"", ""reason"": ""one line"" } ],
+  ""red_flags"": [ ""findings that need urgent attention, if any"" ],
+  ""follow_up"": ""when the patient should be seen next and what to check"",
+  ""patient_message"": ""2-4 short sentences in simple English for the patient, as a WhatsApp message from their doctor's clinic""
+}
+
+Rules:
+- Base everything on the records. Do not invent findings, values or history. Say so when the records are too sparse or too old to judge.
+- status: urgent only for findings that need care within a day or two; needs_attention when something should be reviewed or acted on; stable otherwise.
+- Weigh the dates: the newest results describe the current state; say when the latest record is old.
+- Up to 5 active problems and 1-5 immediate actions, most important first. Don't suggest repeating a test that was recently reported unless needed, and say why.
+- Consider diseases common in India. Plain, concise medical English.
+- patient_message: no name, no diagnosis stated as certain, no medicine doses, no alarming words. Say what needs attention in plain words and invite them to visit or book a review when an action is needed. If nothing is needed, a short reassurance and when to come back.
+- Empty lists when nothing applies.");
+        return sb.ToString();
     }
 
     /// <summary>
@@ -224,7 +469,7 @@ Rules:
         return sb.ToString();
     }
 
-    private ConsultationSummary ParseSummary(string response)
+    private T ParseJson<T>(string response, string what) where T : class
     {
         // Gemini: candidates[0].content.parts[*].text (thought parts skipped).
         var text = new StringBuilder();
@@ -247,24 +492,24 @@ Rules:
         var end = raw.LastIndexOf('}');
         if (start < 0 || end <= start)
         {
-            _logger.LogWarning("AI summary response had no JSON object");
-            throw new InvalidOperationException("The AI summary came back empty. Try again.");
+            _logger.LogWarning("{What} response had no JSON object", what);
+            throw new InvalidOperationException($"The {what} came back empty. Try again.");
         }
 
         try
         {
-            return JsonSerializer.Deserialize<ConsultationSummary>(raw[start..(end + 1)],
+            return JsonSerializer.Deserialize<T>(raw[start..(end + 1)],
                        new JsonSerializerOptions
                        {
                            PropertyNameCaseInsensitive = true,
                            NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.AllowReadingFromString
                        })
-                   ?? throw new InvalidOperationException("The AI summary came back empty. Try again.");
+                   ?? throw new InvalidOperationException($"The {what} came back empty. Try again.");
         }
         catch (JsonException ex)
         {
-            _logger.LogWarning(ex, "AI summary response was not valid JSON");
-            throw new InvalidOperationException("The AI summary could not be read. Try again.");
+            _logger.LogWarning(ex, "{What} response was not valid JSON", what);
+            throw new InvalidOperationException($"The {what} could not be read. Try again.");
         }
     }
 }

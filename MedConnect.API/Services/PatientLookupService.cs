@@ -18,6 +18,9 @@ public interface IPatientLookupService
 {
     Task<PatientLookupResponse> LookupByPhoneAsync(string phone, ClaimsPrincipal user);
 
+    /// <summary>Lab reports added through New Consultation for one patient, newest first.</summary>
+    Task<List<PatientLabResultItemDto>> GetConsultationLabReportsAsync(long patientId);
+
     /// <summary>The last 10 digits of a phone number, or null when it has fewer than 10 digits.</summary>
     static string? NormalizePhone(string? phone)
     {
@@ -75,6 +78,47 @@ public class PatientLookupService : IPatientLookupService
             // The list still shows without the document details.
         }
     }
+
+    public async Task<List<PatientLabResultItemDto>> GetConsultationLabReportsAsync(long patientId) =>
+        (await LoadConsultationItemsAsync(patientId))
+            .Where(IsLabReport)
+            .Select(ToLabResultItem)
+            .OrderByDescending(l => l.TestDate)
+            .ToList();
+
+    private async Task<List<PatientConsultationItemDto>> LoadConsultationItemsAsync(long patientId)
+    {
+        var items = (await _context.Consultations.AsNoTracking()
+                .Where(c => c.PatientId == patientId)
+                .OrderByDescending(c => c.CreatedAt)
+                .Take(MaxItems)
+                .Select(c => new { c.Id, DoctorName = c.Doctor.FullName, c.CreatedAt, c.SummaryTags })
+                .ToListAsync())
+            .Select(c => new PatientConsultationItemDto
+            {
+                Id = c.Id,
+                DoctorName = c.DoctorName,
+                CreatedAt = c.CreatedAt,
+                SummaryTags = c.SummaryTags.Length > 0 ? string.Join(", ", c.SummaryTags) : null
+            })
+            .ToList();
+        await AddSourceDocumentsAsync(items);
+        return items;
+    }
+
+    private static bool IsLabReport(PatientConsultationItemDto c) =>
+        ConsultationDocumentKind.IsLabReport(c.DocumentType, c.DocumentTitle);
+
+    private static PatientLabResultItemDto ToLabResultItem(PatientConsultationItemDto c) => new()
+    {
+        Id = c.Id,
+        ConsultationId = c.Id,
+        ResultType = c.DocumentTitle ?? "Lab report",
+        TestDate = ParseDate(c.DocumentDate) is { } date
+            ? DateTime.SpecifyKind(date.ToDateTime(TimeOnly.MinValue), DateTimeKind.Utc)
+            : c.CreatedAt,
+        LabName = c.FacilityName
+    };
 
     public async Task<PatientLookupResponse> LookupByPhoneAsync(string phone, ClaimsPrincipal user)
     {
@@ -156,40 +200,15 @@ public class PatientLookupService : IPatientLookupService
                 })
                 .ToListAsync();
 
-            response.Consultations = (await _context.Consultations.AsNoTracking()
-                    .Where(c => c.PatientId == patient.Id)
-                    .OrderByDescending(c => c.CreatedAt)
-                    .Take(MaxItems)
-                    .Select(c => new { c.Id, DoctorName = c.Doctor.FullName, c.CreatedAt, c.SummaryTags })
-                    .ToListAsync())
-                .Select(c => new PatientConsultationItemDto
-                {
-                    Id = c.Id,
-                    DoctorName = c.DoctorName,
-                    CreatedAt = c.CreatedAt,
-                    SummaryTags = c.SummaryTags.Length > 0 ? string.Join(", ", c.SummaryTags) : null
-                })
-                .ToList();
-            await AddSourceDocumentsAsync(response.Consultations);
+            response.Consultations = await LoadConsultationItemsAsync(patient.Id);
 
             // Lab reports added through New Consultation are listed with the lab results.
-            var labReports = response.Consultations
-                .Where(c => ConsultationDocumentKind.IsLabReport(c.DocumentType, c.DocumentTitle))
-                .ToList();
+            var labReports = response.Consultations.Where(IsLabReport).ToList();
             if (labReports.Count > 0)
             {
                 response.Consultations = response.Consultations.Except(labReports).ToList();
                 response.LabResults = response.LabResults
-                    .Concat(labReports.Select(c => new PatientLabResultItemDto
-                    {
-                        Id = c.Id,
-                        ConsultationId = c.Id,
-                        ResultType = c.DocumentTitle ?? "Lab report",
-                        TestDate = ParseDate(c.DocumentDate) is { } date
-                            ? DateTime.SpecifyKind(date.ToDateTime(TimeOnly.MinValue), DateTimeKind.Utc)
-                            : c.CreatedAt,
-                        LabName = c.FacilityName
-                    }))
+                    .Concat(labReports.Select(ToLabResultItem))
                     .OrderByDescending(l => l.TestDate)
                     .ToList();
             }

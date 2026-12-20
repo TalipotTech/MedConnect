@@ -3,6 +3,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../core/network/api_client.dart';
 import '../../core/constants/api_constants.dart';
 import '../models/lab_result_models.dart';
+import '../models/patient_lookup_models.dart';
 
 // Lab Result Repository Provider
 final labResultRepositoryProvider = Provider<LabResultRepository>((ref) {
@@ -57,6 +58,15 @@ class LabResultRepository {
   }
 
   /// Get all lab results for a patient
+  /// Lab reports added through New Consultation (each opens its consultation).
+  Future<List<PatientLabResultItem>> getConsultationLabReports(int patientId) async {
+    final response = await _apiClient.get('/patients/$patientId/lab-reports');
+    final data = response.data;
+    return data is List
+        ? data.whereType<Map>().map((e) => PatientLabResultItem.fromJson(Map<String, dynamic>.from(e))).toList()
+        : <PatientLabResultItem>[];
+  }
+
   Future<List<LabResultSummary>> getPatientLabResults(int patientId) async {
     try {
       final response = await _apiClient.get(

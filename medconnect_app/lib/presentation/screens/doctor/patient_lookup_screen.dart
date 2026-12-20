@@ -7,6 +7,7 @@ import '../../../core/providers/patient_provider.dart';
 import '../../../data/models/patient_lookup_models.dart';
 import '../../../data/models/patient_model.dart';
 import '../../widgets/scan_quality.dart';
+import '../../widgets/patient_health_state_card.dart';
 
 /// Arguments for /patient/create when opened from the patient dashboard: the phone searched
 /// and the demographics read from scans, so the doctor doesn't retype them.
@@ -188,6 +189,8 @@ class _PatientLookupScreenState extends ConsumerState<PatientLookupScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         result.patient != null ? _buildPatientCard(result) : _buildNotRegisteredCard(result),
+        if (result.patient != null)
+          PatientHealthStateCard(key: ValueKey('health-${result.patient!.id}'), patientId: result.patient!.id),
         if (result.latestVitals != null) _buildVitalsCard(result.latestVitals!),
         _sectionTitle('Prescriptions', result.prescriptions.length, Icons.receipt_long),
         if (result.prescriptions.isEmpty)

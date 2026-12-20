@@ -16,16 +16,75 @@ public class PatientsController : ControllerBase
     private readonly MedConnectDbContext _context;
     private readonly ILogger<PatientsController> _logger;
     private readonly MedConnect.API.Services.IPatientLookupService _lookupService;
+    private readonly MedConnect.API.Services.IConsultationSummaryService _summaryService;
+    private readonly MedConnect.API.Services.IErrorLogService _errorLog;
     
     public PatientsController(
         MedConnectDbContext context,
         ILogger<PatientsController> logger,
-        MedConnect.API.Services.IPatientLookupService lookupService)
+        MedConnect.API.Services.IPatientLookupService lookupService,
+        MedConnect.API.Services.IConsultationSummaryService summaryService,
+        MedConnect.API.Services.IErrorLogService errorLog)
     {
         _context = context;
         _logger = logger;
         _lookupService = lookupService;
+        _summaryService = summaryService;
+        _errorLog = errorLog;
     }
+
+    /// <summary>
+    /// The latest AI analysis of the patient's current health state and immediate actions, or 204
+    /// when none has been made. "stale" is true when records were added after it was made.
+    /// </summary>
+    [HttpGet("{id}/health-state")]
+    [Authorize(Roles = "Doctor,Admin")]
+    [ProducesResponseType(typeof(MedConnect.API.Models.MongoDB.PatientHealthStateDocument), 200)]
+    [ProducesResponseType(204)]
+    public async Task<IActionResult> GetHealthState(long id)
+    {
+        var state = await _summaryService.GetPatientStateAsync(id);
+        return state == null ? NoContent() : Ok(state);
+    }
+
+    /// <summary>
+    /// Make a new analysis from everything already read for the patient (consultation notes, lab
+    /// and scan reports, prescriptions). The photos are not read again.
+    /// </summary>
+    [HttpPost("{id}/health-state")]
+    [Authorize(Roles = "Doctor,Admin")]
+    [ProducesResponseType(typeof(MedConnect.API.Models.MongoDB.PatientHealthStateDocument), 200)]
+    [ProducesResponseType(404)]
+    public async Task<IActionResult> CreateHealthState(long id)
+    {
+        try
+        {
+            var userId = long.TryParse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var uid) ? uid : 0;
+            return Ok(await _summaryService.GeneratePatientStateAsync(id, userId));
+        }
+        catch (KeyNotFoundException)
+        {
+            return NotFound(new { message = "Patient not found" });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error making the health state for patient {PatientId}", id);
+            var reference = await _errorLog.LogAsync("Patient health state", id.ToString(), ex, HttpContext);
+            var message = ex is InvalidOperationException ? ex.Message : "The health state could not be worked out. Try again.";
+            return StatusCode(500, new
+            {
+                message = reference == null ? message : $"{message} (ref {reference})",
+                reference
+            });
+        }
+    }
+
+    /// <summary>Lab reports added through New Consultation for this patient, newest first.</summary>
+    [HttpGet("{id}/lab-reports")]
+    [Authorize(Roles = "Doctor,Admin")]
+    [ProducesResponseType(typeof(List<PatientLabResultItemDto>), 200)]
+    public async Task<IActionResult> GetLabReports(long id) =>
+        Ok(await _lookupService.GetConsultationLabReportsAsync(id));
 
     /// <summary>
     /// A doctor's patient dashboard for one phone number: the registered patient (if any),
