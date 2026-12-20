@@ -45,6 +45,12 @@ public class ConsultationRecord
     [BsonElement("extracted_data")]
     [JsonPropertyName("extracted_data")]
     public ExtractedConsultationData ExtractedData { get; set; } = new();
+
+    /// <summary>Every page photo of the consultation, in order (the first is also OriginalImageUrl).</summary>
+    [BsonElement("page_image_urls")]
+    [BsonIgnoreIfNull]
+    [JsonPropertyName("page_image_urls")]
+    public List<string>? PageImageUrls { get; set; }
     
     [BsonElement("created_at")]
     [JsonPropertyName("created_at")]

@@ -207,6 +207,9 @@ public interface IGeminiOcrService
     Task<LabResultExtractedData> ExtractLabResultDataAsync(byte[] imageBytes, string contentType, string? model = null);
     Task<PrescriptionExtractedData> ExtractPrescriptionDataAsync(byte[] imageBytes, string contentType, string? model = null);
     Task<OcrProcessingResult> ProcessConsultationImageAsync(byte[] imageBytes, string contentType, string? model = null);
+
+    /// <summary>Reads several photos as the pages of one consultation note and returns one combined result.</summary>
+    Task<OcrProcessingResult> ProcessConsultationPagesAsync(IReadOnlyList<(byte[] Bytes, string ContentType)> pages, string? model = null);
 }
 
 public class GeminiOcrService : IGeminiOcrService
@@ -230,15 +233,7 @@ public class GeminiOcrService : IGeminiOcrService
         _maxRetries = configuration.GetValue<int>("VertexAI:MaxRetries", 3);
     }
     
-    public async Task<ConsultationExtractedData> ExtractConsultationDataAsync(
-        byte[] imageBytes,
-        string contentType,
-        string? model = null)
-    {
-        var selectedModel = model ?? _model;
-        _logger.LogInformation("Starting consultation OCR extraction with model: {Model}", selectedModel);
-        
-        var systemPrompt = """
+    private const string ConsultationSystemPrompt = """
             You are an expert AI Medical Scribe and OCR specialist for analyzing 
             doctor's handwritten consultation notes.
             
@@ -281,6 +276,16 @@ public class GeminiOcrService : IGeminiOcrService
               "clinical_notes": "Patient presents with..."
             }
             """;
+
+    public async Task<ConsultationExtractedData> ExtractConsultationDataAsync(
+        byte[] imageBytes,
+        string contentType,
+        string? model = null)
+    {
+        var selectedModel = model ?? _model;
+        _logger.LogInformation("Starting consultation OCR extraction with model: {Model}", selectedModel);
+        
+        var systemPrompt = ConsultationSystemPrompt;
         
         var prompt = "Extract all medical information from this consultation note image.";
         
@@ -549,9 +554,16 @@ public class GeminiOcrService : IGeminiOcrService
         return OcrDataValidator.CleanPrescriptionData(rawData);
     }
     
-    private async Task<T> ExtractDataAsync<T>(
+    private Task<T> ExtractDataAsync<T>(
         byte[] imageBytes,
         string contentType,
+        string systemPrompt,
+        string userPrompt,
+        string modelName) where T : new()
+        => ExtractDataAsync<T>(new[] { (imageBytes, contentType) }, systemPrompt, userPrompt, modelName);
+
+    private async Task<T> ExtractDataAsync<T>(
+        IReadOnlyList<(byte[] Bytes, string ContentType)> images,
         string systemPrompt,
         string userPrompt,
         string modelName) where T : new()
@@ -566,7 +578,7 @@ public class GeminiOcrService : IGeminiOcrService
                 _logger.LogInformation("Calling Gemini API (attempt {Attempt}/{MaxRetries})",
                     retryCount + 1, _maxRetries);
 
-                var requestBody = BuildVertexAIRequest(imageBytes, contentType, systemPrompt, userPrompt);
+                var requestBody = BuildVertexAIRequest(images, systemPrompt, userPrompt);
                 var responseContent = await _geminiClient.GenerateContentAsync(
                     modelName, requestBody, TimeSpan.FromSeconds(120));
 
@@ -597,20 +609,22 @@ public class GeminiOcrService : IGeminiOcrService
         throw new Exception($"Failed to extract data after {_maxRetries} attempts", lastException);
     }
     
-    private object BuildVertexAIRequest(byte[] imageBytes, string contentType, string systemPrompt, string userPrompt)
+    private object BuildVertexAIRequest(
+        IReadOnlyList<(byte[] Bytes, string ContentType)> images, string systemPrompt, string userPrompt)
     {
-        // Convert image to base64
-        var base64Image = Convert.ToBase64String(imageBytes);
-        
-        // Determine MIME type
-        var mimeType = contentType.ToLower() switch
+        var parts = new List<object> { new { text = systemPrompt }, new { text = userPrompt } };
+        foreach (var (bytes, contentType) in images)
         {
-            "image/jpeg" or "image/jpg" => "image/jpeg",
-            "image/png" => "image/png",
-            "image/webp" => "image/webp",
-            "image/gif" => "image/gif",
-            _ => "image/jpeg"
-        };
+            var mimeType = contentType.ToLower() switch
+            {
+                "image/jpeg" or "image/jpg" => "image/jpeg",
+                "image/png" => "image/png",
+                "image/webp" => "image/webp",
+                "image/gif" => "image/gif",
+                _ => "image/jpeg"
+            };
+            parts.Add(new { inline_data = new { mime_type = mimeType, data = Convert.ToBase64String(bytes) } });
+        }
         
         return new
         {
@@ -619,19 +633,7 @@ public class GeminiOcrService : IGeminiOcrService
                 new
                 {
                     role = "user",
-                    parts = new object[]
-                    {
-                        new { text = systemPrompt },
-                        new { text = userPrompt },
-                        new
-                        {
-                            inline_data = new
-                            {
-                                mime_type = mimeType,
-                                data = base64Image
-                            }
-                        }
-                    }
+                    parts = parts.ToArray()
                 }
             },
             generation_config = new
@@ -773,6 +775,39 @@ public class GeminiOcrService : IGeminiOcrService
         }
     }
     
+    public async Task<OcrProcessingResult> ProcessConsultationPagesAsync(
+        IReadOnlyList<(byte[] Bytes, string ContentType)> pages,
+        string? model = null)
+    {
+        if (pages.Count == 1)
+            return await ProcessConsultationImageAsync(pages[0].Bytes, pages[0].ContentType, model);
+
+        var selectedModel = model ?? _model;
+        try
+        {
+            _logger.LogInformation("Starting consultation OCR extraction of {Pages} pages with model: {Model}",
+                pages.Count, selectedModel);
+            var prompt = $"These {pages.Count} images are the pages of ONE consultation note, in order. " +
+                         "Read all of them together and return a single combined result: patient details and " +
+                         "vitals from whichever page has them, and every complaint, symptom, diagnosis and note " +
+                         "from all pages without repeating anything.";
+            var raw = await ExtractDataAsync<ConsultationExtractedData>(pages, ConsultationSystemPrompt, prompt, selectedModel);
+            var extractedData = OcrDataValidator.CleanConsultationData(raw);
+            return new OcrProcessingResult
+            {
+                Success = true,
+                ExtractedData = extractedData,
+                ModelUsed = selectedModel,
+                RawText = $"Extracted consultation data from {pages.Count} pages with {extractedData?.Diagnosis?.Count ?? 0} diagnoses and {extractedData?.Symptoms?.Count ?? 0} symptoms"
+            };
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to process consultation pages");
+            return new OcrProcessingResult { Success = false, ErrorMessage = ex.Message };
+        }
+    }
+
     private static string CleanJsonResponse(string jsonText)
     {
         // Remove markdown code blocks if present

@@ -33,7 +33,8 @@ public class ConsultationsController : ControllerBase
     }
     
     /// <summary>
-    /// Create a new consultation with image upload and OCR processing
+    /// Create a new consultation from one or more page photos ("image" and/or repeated "images"),
+    /// read together as one consultation
     /// </summary>
     [HttpPost("upload")]
     [Authorize(Roles = "Doctor")]
@@ -43,27 +44,34 @@ public class ConsultationsController : ControllerBase
     [ProducesResponseType(404)]
     public async Task<IActionResult> CreateConsultationWithImage(
         [FromForm] long patientId,
-        IFormFile image)
+        IFormFile? image,
+        [FromForm] List<IFormFile>? images)
     {
         try
         {
-            // Validate image
-            if (image == null || image.Length == 0)
+            const int maxPages = 6;
+            var files = new List<IFormFile>();
+            if (image != null) files.Add(image);
+            if (images != null) files.AddRange(images);
+
+            if (files.Count == 0 || files.Any(f => f.Length == 0))
             {
-                return BadRequest(new { error = "Image file is required" });
+                return BadRequest(new { error = "Add at least one page photo" });
+            }
+            if (files.Count > maxPages)
+            {
+                return BadRequest(new { error = $"Add up to {maxPages} pages per consultation" });
             }
             
-            // Validate content type
+            // Validate content type and size of every page
             var allowedTypes = new[] { "image/jpeg", "image/jpg", "image/png", "image/webp" };
-            if (!allowedTypes.Contains(image.ContentType.ToLower()))
+            if (files.Any(f => !allowedTypes.Contains(f.ContentType.ToLower())))
             {
                 return BadRequest(new { error = "Invalid image format. Allowed: JPEG, PNG, WebP" });
             }
-            
-            // Validate file size (max 10MB)
-            if (image.Length > 10 * 1024 * 1024)
+            if (files.Any(f => f.Length > 10 * 1024 * 1024))
             {
-                return BadRequest(new { error = "Image size must be less than 10MB" });
+                return BadRequest(new { error = "Each page must be smaller than 10MB" });
             }
             
             // Get doctor ID from JWT token
@@ -80,23 +88,23 @@ public class ConsultationsController : ControllerBase
                 return Unauthorized(new { error = "Doctor profile not found" });
             }
             
-            // Read image bytes
-            byte[] imageBytes;
-            using (var ms = new MemoryStream())
+            // Read every page
+            var pages = new List<(byte[] Bytes, string ContentType)>();
+            foreach (var file in files)
             {
-                await image.CopyToAsync(ms);
-                imageBytes = ms.ToArray();
+                using var ms = new MemoryStream();
+                await file.CopyToAsync(ms);
+                pages.Add((ms.ToArray(), file.ContentType));
             }
             
-            _logger.LogInformation("Processing consultation image upload for Patient {PatientId}, size: {Size} bytes", 
-                patientId, imageBytes.Length);
+            _logger.LogInformation("Processing consultation upload for Patient {PatientId}: {Pages} page(s), {Size} bytes", 
+                patientId, pages.Count, pages.Sum(p => p.Bytes.Length));
             
-            // Create consultation with image processing
-            var (consultation, record) = await _consultationService.CreateConsultationWithImageAsync(
+            // Create one consultation from all pages
+            var (consultation, record) = await _consultationService.CreateConsultationWithImagesAsync(
                 doctor.Id,
                 patientId,
-                imageBytes,
-                image.ContentType);
+                pages);
             
             var response = new ConsultationDetailResponse
             {
@@ -108,7 +116,8 @@ public class ConsultationsController : ControllerBase
                 SummaryTags = consultation.SummaryTags,
                 ConfidenceScore = consultation.OcrConfidence,
                 CreatedAt = consultation.CreatedAt,
-                ExtractedData = record.ExtractedData
+                ExtractedData = record.ExtractedData,
+                PageImageUrls = record.PageImageUrls ?? new List<string>()
             };
             
             return CreatedAtAction(nameof(GetConsultationById), new { id = consultation.Id }, response);
@@ -249,7 +258,8 @@ public class ConsultationsController : ControllerBase
                 SummaryTags = consultation.SummaryTags,
                 ConfidenceScore = consultation.OcrConfidence,
                 CreatedAt = consultation.CreatedAt,
-                ExtractedData = record?.ExtractedData
+                ExtractedData = record?.ExtractedData,
+                PageImageUrls = record?.PageImageUrls ?? new List<string>()
             };
             
             return Ok(response);

@@ -49,34 +49,28 @@ public class OcrRefinementController : ControllerBase
         {
             _logger.LogInformation("Refining OCR with Gemini Pro for consultation {ConsultationId}", request.ConsultationId);
 
-            // Extract the image path from the GCS URL
-            var uri = new Uri(request.ImageUrl);
-            var imagePath = uri.AbsolutePath.TrimStart('/');
-            
-            // Remove bucket name from path if present
-            if (imagePath.StartsWith("medconnect-images-dev/"))
+            // Every page of the consultation when the app sends them, else the one image. The storage
+            // layer takes the stored path or URL as it is (e.g. /api/images/file/consultations/x.jpg).
+            var paths = request.ImageUrls is { Count: > 0 } ? request.ImageUrls : new List<string> { request.ImageUrl };
+            var pages = new List<(byte[] Bytes, string ContentType)>();
+            foreach (var imagePath in paths)
             {
-                imagePath = imagePath.Substring("medconnect-images-dev/".Length);
+                var bytes = await _cloudStorageService.DownloadAsync(imagePath);
+                if (bytes == null)
+                {
+                    _logger.LogError("Failed to download image from storage: {ImagePath}", imagePath);
+                    return StatusCode(500, new { error = "Failed to download image from storage" });
+                }
+                pages.Add((bytes, "image/jpeg"));
             }
 
-            _logger.LogInformation("Downloading image from GCS: {ImagePath}", imagePath);
-            
-            // Download the image from Google Cloud Storage using authenticated service
-            var imageBytes = await _cloudStorageService.DownloadAsync(imagePath);
-            
-            if (imageBytes == null)
-            {
-                _logger.LogError("Failed to download image from GCS: {ImagePath}", imagePath);
-                return StatusCode(500, new { error = "Failed to download image from storage" });
-            }
-
-            // Process with Gemini Pro (force Pro model)
+            // Process with the advanced (Pro) model, all pages read together
             var stopwatch = System.Diagnostics.Stopwatch.StartNew();
-            var result = await _geminiOcrService.ExtractConsultationDataAsync(
-                imageBytes, 
-                "image/jpeg", 
-                model: _geminiClient.ProModel);
+            var pagesResult = await _geminiOcrService.ProcessConsultationPagesAsync(pages, _geminiClient.ProModel);
             stopwatch.Stop();
+            if (!pagesResult.Success || pagesResult.ExtractedData == null)
+                throw new InvalidOperationException(pagesResult.ErrorMessage ?? "The rescan returned nothing");
+            var result = pagesResult.ExtractedData;
 
             // Estimate token usage based on typical Pro model usage
             var estimatedInputTokens = 2000;
@@ -142,16 +136,8 @@ public class OcrRefinementController : ControllerBase
             _logger.LogInformation("Extracting region from consultation {ConsultationId}: ({X}, {Y}) {Width}x{Height}", 
                 request.ConsultationId, request.Region.X, request.Region.Y, request.Region.Width, request.Region.Height);
 
-            // Extract the image path from the GCS URL
-            var uri = new Uri(request.ImageUrl);
-            var imagePath = uri.AbsolutePath.TrimStart('/');
-            
-            if (imagePath.StartsWith("medconnect-images-dev/"))
-            {
-                imagePath = imagePath.Substring("medconnect-images-dev/".Length);
-            }
-
-            // Download the full image
+            // The storage layer takes the stored path or URL as it is (e.g. /api/images/file/consultations/x.jpg)
+            var imagePath = request.ImageUrl;
             var imageBytes = await _cloudStorageService.DownloadAsync(imagePath);
             
             if (imageBytes == null)
@@ -165,6 +151,9 @@ public class OcrRefinementController : ControllerBase
             try
             {
                 using var originalImage = SixLabors.ImageSharp.Image.Load(imageBytes);
+                // Phone photos are often stored sideways with an EXIF rotation tag; the app shows them
+                // upright, so turn the pixels upright before measuring or cropping.
+                originalImage.Mutate(img => img.AutoOrient());
                 
                 _logger.LogInformation("Original image size: {Width}x{Height}", originalImage.Width, originalImage.Height);
                 _logger.LogInformation("Requested crop region FROM FLUTTER: ({X}, {Y}) {Width}x{Height}", 
@@ -187,8 +176,9 @@ public class OcrRefinementController : ControllerBase
                 _logger.LogInformation("Calculated displayed size: {DisplayWidth}x{DisplayHeight} (scale: {Scale:F3})", 
                     displayedWidth, displayedHeight, displayScale);
                 
-                // Scale coordinates from displayed size to original size
-                var scaleFactor = 1.0 / displayScale;
+                // Scale coordinates from displayed size to original size, unless the app already sent
+                // image pixels (it does now: it allows for the letterbox, zoom and EXIF rotation itself).
+                var scaleFactor = request.RegionInImagePixels ? 1.0 : 1.0 / displayScale;
                 var x = (int)(request.Region.X * scaleFactor);
                 var y = (int)(request.Region.Y * scaleFactor);
                 var width = (int)(request.Region.Width * scaleFactor);
@@ -252,13 +242,14 @@ public class OcrRefinementController : ControllerBase
             }
 
             // Extract data from the cropped region
-            _logger.LogInformation("Sending {ByteCount} byte cropped image to Gemini {Model} for OCR", croppedImageBytes.Length, _geminiClient.FlashModel);
+            var refineModel = _geminiClient.ProModel;
+            _logger.LogInformation("Sending {ByteCount} byte cropped image to Gemini {Model} for OCR", croppedImageBytes.Length, refineModel);
             
             var stopwatch = System.Diagnostics.Stopwatch.StartNew();
             var result = await _geminiOcrService.ExtractConsultationDataAsync(
                 croppedImageBytes, 
                 "image/jpeg",
-                model: _geminiClient.FlashModel);
+                model: refineModel);
             stopwatch.Stop();
 
             _logger.LogInformation("Vertex AI returned result with confidence: {Confidence}, clinical_notes present: {HasNotes}", 
@@ -293,14 +284,14 @@ public class OcrRefinementController : ControllerBase
                     { "height", request.Region.Height }
                 },
                 ExtractedData = BsonDocument.Parse(System.Text.Json.JsonSerializer.Serialize(result)),
-                ModelUsed = _geminiClient.FlashModel,
+                ModelUsed = refineModel,
                 ConfidenceScore = result.OcrConfidence ?? 0.0,
                 TokenUsage = new BsonDocument
                 {
                     { "inputTokens", estimatedInputTokens },
                     { "outputTokens", estimatedOutputTokens },
                     { "totalTokens", estimatedInputTokens + estimatedOutputTokens },
-                    { "estimatedCostUSD", (double)CalculateCost(estimatedInputTokens, estimatedOutputTokens, isPro: false) }
+                    { "estimatedCostUSD", (double)CalculateCost(estimatedInputTokens, estimatedOutputTokens, isPro: true) }
                 },
                 ProcessingTimeMs = stopwatch.ElapsedMilliseconds,
                 ExtractedBy = User?.Identity?.Name ?? "system",
@@ -442,6 +433,8 @@ public class RefineOcrRequest
 {
     public long ConsultationId { get; set; }
     public string ImageUrl { get; set; } = string.Empty;
+    /// <summary>All page photos of the consultation, in order; when given, they are rescanned together.</summary>
+    public List<string>? ImageUrls { get; set; }
 }
 
 public class OcrRefinementResponse
@@ -490,8 +483,11 @@ public class TokenUsageResponse
 public class ExtractRegionRequest
 {
     public long ConsultationId { get; set; }
+    /// <summary>The page photo the region was drawn on (any page of the consultation).</summary>
     public string ImageUrl { get; set; } = string.Empty;
     public ImageRegion Region { get; set; } = new();
+    /// <summary>True when Region is in upright image pixels; false for the old 400px-display coordinates.</summary>
+    public bool RegionInImagePixels { get; set; }
 }
 
 public class ImageRegion

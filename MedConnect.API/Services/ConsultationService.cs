@@ -14,6 +14,12 @@ public interface IConsultationService
         long patientId,
         byte[] imageBytes,
         string contentType);
+
+    /// <summary>Creates one consultation from several page photos, read together.</summary>
+    Task<(Consultation consultation, ConsultationRecord record)> CreateConsultationWithImagesAsync(
+        long doctorId,
+        long patientId,
+        IReadOnlyList<(byte[] Bytes, string ContentType)> pages);
     
     Task<ConsultationRecord?> GetConsultationRecordAsync(string mongoDocumentId);
     
@@ -45,12 +51,19 @@ public class ConsultationService : IConsultationService
         _logger = logger;
     }
     
-    public async Task<(Consultation consultation, ConsultationRecord record)> CreateConsultationWithImageAsync(
+    public Task<(Consultation consultation, ConsultationRecord record)> CreateConsultationWithImageAsync(
         long doctorId,
         long patientId,
         byte[] imageBytes,
         string contentType)
+        => CreateConsultationWithImagesAsync(doctorId, patientId, new[] { (imageBytes, contentType) });
+
+    public async Task<(Consultation consultation, ConsultationRecord record)> CreateConsultationWithImagesAsync(
+        long doctorId,
+        long patientId,
+        IReadOnlyList<(byte[] Bytes, string ContentType)> pages)
     {
+        if (pages.Count == 0) throw new InvalidOperationException("At least one page photo is required");
         _logger.LogInformation("Creating consultation for Patient {PatientId} by Doctor {DoctorId}", 
             patientId, doctorId);
         
@@ -68,14 +81,17 @@ public class ConsultationService : IConsultationService
             throw new InvalidOperationException($"Doctor {doctorId} not found");
         }
         
-        // Step 3: Upload image to cloud storage
-        _logger.LogInformation("Uploading consultation image to cloud storage");
-        var imageUrl = await _storage.UploadAsync(imageBytes, contentType, "consultations");
-        _logger.LogInformation("Image uploaded: {ImageUrl}", imageUrl);
+        // Step 3: Upload every page to storage
+        _logger.LogInformation("Uploading {Pages} consultation page(s) to storage", pages.Count);
+        var pageUrls = new List<string>();
+        foreach (var (bytes, type) in pages)
+            pageUrls.Add(await _storage.UploadAsync(bytes, type, "consultations"));
+        var imageUrl = pageUrls[0];
+        _logger.LogInformation("Pages uploaded: {Urls}", string.Join(", ", pageUrls));
         
-        // Step 4: Process image with Gemini OCR
-        _logger.LogInformation("Processing image with Gemini OCR");
-        var ocrResult = await _geminiOcr.ProcessConsultationImageAsync(imageBytes, contentType);
+        // Step 4: Read the pages together
+        _logger.LogInformation("Processing {Pages} page(s) with OCR", pages.Count);
+        var ocrResult = await _geminiOcr.ProcessConsultationPagesAsync(pages);
         
         if (ocrResult == null || !ocrResult.Success)
         {
@@ -115,6 +131,7 @@ public class ConsultationService : IConsultationService
             ProcessingModel = ocrResult.ModelUsed ?? _geminiClient.FlashModel,
             ProcessedAt = DateTime.UtcNow,
             ExtractedData = MapToExtractedData(ocrResult.ExtractedData),
+            PageImageUrls = pageUrls,
             CreatedAt = DateTime.UtcNow
         };
         

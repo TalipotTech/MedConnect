@@ -225,6 +225,8 @@ public class ConsultationDetailResponse
     public double? ConfidenceScore { get; set; }
     public DateTime CreatedAt { get; set; }
     public MedConnect.API.Models.ExtractedConsultationData? ExtractedData { get; set; }
+    /// <summary>Every page photo, in order; empty for older single-photo consultations.</summary>
+    public List<string> PageImageUrls { get; set; } = new();
 }
 
 // ============================================================================
