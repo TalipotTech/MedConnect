@@ -244,6 +244,7 @@ Migrations: `dotnet ef migrations add <Name>` / `dotnet ef database update`. Cod
 - Registration flow (`/register` route + orphaned register_screen.dart)
 - Push notifications (Firebase), SMS notifications, offline mode
 - Android release: keystore ready; APK/AAB build was blocked on Android SDK setup on the dev machine
+- **Multi-model AI diagnosis (advanced feature, later — requested 2026-12-20)**: run the consultation AI summary / diagnosis on several models (Gemini today; add OpenAI, Claude, …) side by side, compare their diagnoses and further-treatment suggestions, and show agreement / an accuracy view to reach a combined suggestion. Starting points: `ConsultationSummaryService` (the summary at the top of a consultation, Gemini Flash), the existing Gemini-vs-Claude diagnosis comparison (`DiagnosisComparisonService`, `ClaudeDiagnosisService`, `diagnosis_comparison_screen.dart`), and the model layer (`ModelSelectionService` / `AiModelsController`) — every provider call stays in the API. Needs an OpenAI key in config, per-model cost tracking, and a way to measure accuracy (doctor's confirmed diagnosis as ground truth).
 - suhamai.com marketing website (React → Vercel) + DNS
 - Decide on `api.suhamai.com` custom domain vs appspot URL (currently the appspot URL ships in the app)
 
