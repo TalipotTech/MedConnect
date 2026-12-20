@@ -31,6 +31,36 @@ public class ConsultationExtractedData
     
     [JsonPropertyName("clinical_notes")]
     public string? ClinicalNotes { get; set; }
+
+    /// <summary>Who issued the document: patients bring notes and reports from many facilities.</summary>
+    [JsonPropertyName("source_document")]
+    public SourceDocumentDto? SourceDocument { get; set; }
+}
+
+public class SourceDocumentDto
+{
+    [JsonPropertyName("facility_name")]
+    public string? FacilityName { get; set; }
+
+    [JsonPropertyName("facility_address")]
+    public string? FacilityAddress { get; set; }
+
+    /// <summary>The patient's ID at that facility (Patient ID, MRN, UHID, OP/IP number).</summary>
+    [JsonPropertyName("facility_patient_id")]
+    public string? FacilityPatientId { get; set; }
+
+    [JsonPropertyName("document_title")]
+    public string? DocumentTitle { get; set; }
+
+    [JsonPropertyName("document_date")]
+    public string? DocumentDate { get; set; }
+
+    [JsonPropertyName("referring_doctor")]
+    public string? ReferringDoctor { get; set; }
+
+    /// <summary>The doctor who wrote or signed the document, with qualifications.</summary>
+    [JsonPropertyName("reporting_doctor")]
+    public string? ReportingDoctor { get; set; }
 }
 
 public class PatientInfoDto
@@ -235,7 +265,9 @@ public class GeminiOcrService : IGeminiOcrService
     
     private const string ConsultationSystemPrompt = """
             You are an expert AI Medical Scribe and OCR specialist for analyzing 
-            doctor's handwritten consultation notes.
+            doctor's handwritten consultation notes and printed medical documents
+            (scan/ultrasound/X-ray reports, lab reports, discharge summaries) from any
+            hospital, clinic or lab.
             
             CRITICAL EXTRACTION RULES:
             1. ACCURACY OVER COMPLETENESS - If text is illegible, return null. Never guess.
@@ -252,6 +284,16 @@ public class GeminiOcrService : IGeminiOcrService
                - Pulse: "72" (no bpm or /mt)
                - Weight: "70" (no kg)
                - SPO2: "98" (no %)
+            7. SOURCE DOCUMENT - Record who issued the document, exactly as printed:
+               - facility_name / facility_address: the hospital, clinic or lab in the letterhead
+               - facility_patient_id: the ID that facility gave the patient (Patient ID, MRN, UHID, OP/IP No.)
+               - document_title: e.g. "USG Abdomen & Pelvis", "Discharge Summary", "OP Consultation"
+               - document_date: the visit, study or report date (YYYY-MM-DD)
+               - referring_doctor: "Ref by" / referred by
+               - reporting_doctor: the doctor who wrote or signed it, with qualifications
+               Use null for anything not on the page.
+            8. PATIENT NAME - patient_info.name is the name exactly as printed on the document.
+            9. REPORTS - For a report, put the findings in clinical_notes and each impression line in diagnosis.
             
             Return valid JSON with this structure:
             {
@@ -273,7 +315,16 @@ public class GeminiOcrService : IGeminiOcrService
               "chief_complaint": "Fever and cough",
               "symptoms": ["fever", "cough", "body ache"],
               "diagnosis": ["Upper Respiratory Tract Infection"],
-              "clinical_notes": "Patient presents with..."
+              "clinical_notes": "Patient presents with...",
+              "source_document": {
+                "facility_name": "City Hospital",
+                "facility_address": "Town, District",
+                "facility_patient_id": "88442",
+                "document_title": "OP Consultation",
+                "document_date": "2024-01-15",
+                "referring_doctor": null,
+                "reporting_doctor": "Dr. A Kumar, MBBS, MD"
+              }
             }
             """;
 

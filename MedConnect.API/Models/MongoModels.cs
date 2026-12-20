@@ -93,6 +93,37 @@ public class ExtractedConsultationData
     [BsonElement("follow_up")]
     [JsonPropertyName("follow_up")]
     public FollowUpDetail? FollowUp { get; set; }
+
+    /// <summary>The patient as printed on the document (may differ from the registered patient).</summary>
+    [BsonElement("patient_info")]
+    [BsonIgnoreIfNull]
+    [JsonPropertyName("patient_info")]
+    public DocumentPatientInfo? PatientInfo { get; set; }
+
+    /// <summary>The facility, IDs and doctors on the document.</summary>
+    [BsonElement("source_document")]
+    [BsonIgnoreIfNull]
+    [JsonPropertyName("source_document")]
+    public SourceDocumentInfo? SourceDocument { get; set; }
+}
+
+public class DocumentPatientInfo
+{
+    [BsonElement("name")] [JsonPropertyName("name")] public string? Name { get; set; }
+    [BsonElement("age")] [JsonPropertyName("age")] public string? Age { get; set; }
+    [BsonElement("gender")] [JsonPropertyName("gender")] public string? Gender { get; set; }
+    [BsonElement("date_of_visit")] [JsonPropertyName("date_of_visit")] public string? DateOfVisit { get; set; }
+}
+
+public class SourceDocumentInfo
+{
+    [BsonElement("facility_name")] [JsonPropertyName("facility_name")] public string? FacilityName { get; set; }
+    [BsonElement("facility_address")] [JsonPropertyName("facility_address")] public string? FacilityAddress { get; set; }
+    [BsonElement("facility_patient_id")] [JsonPropertyName("facility_patient_id")] public string? FacilityPatientId { get; set; }
+    [BsonElement("document_title")] [JsonPropertyName("document_title")] public string? DocumentTitle { get; set; }
+    [BsonElement("document_date")] [JsonPropertyName("document_date")] public string? DocumentDate { get; set; }
+    [BsonElement("referring_doctor")] [JsonPropertyName("referring_doctor")] public string? ReferringDoctor { get; set; }
+    [BsonElement("reporting_doctor")] [JsonPropertyName("reporting_doctor")] public string? ReportingDoctor { get; set; }
 }
 
 public class SymptomDetail

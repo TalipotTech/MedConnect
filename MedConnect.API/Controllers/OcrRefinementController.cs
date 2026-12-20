@@ -21,6 +21,7 @@ public class OcrRefinementController : ControllerBase
     private readonly IFileStorage _cloudStorageService;
     private readonly IMongoCollection<OcrRefinement> _refinementsCollection;
     private readonly IMongoCollection<RegionExtraction> _regionExtractionsCollection;
+    private readonly IMongoCollection<ConsultationRecord> _consultationRecords;
     private readonly ILogger<OcrRefinementController> _logger;
 
     public OcrRefinementController(
@@ -35,7 +36,51 @@ public class OcrRefinementController : ControllerBase
         _cloudStorageService = cloudStorageService;
         _refinementsCollection = mongoDatabase.GetCollection<OcrRefinement>("ocr_refinements");
         _regionExtractionsCollection = mongoDatabase.GetCollection<RegionExtraction>("region_extractions");
+        _consultationRecords = mongoDatabase.GetCollection<ConsultationRecord>("consultation_records");
         _logger = logger;
+    }
+
+    /// <summary>
+    /// Records saved before the document's own details (facility, IDs, doctors, name as printed) were
+    /// read get them from a rescan. Only empty fields are filled; the original reading is kept.
+    /// </summary>
+    private async Task FillMissingDocumentDetailsAsync(long consultationId, ConsultationExtractedData result)
+    {
+        try
+        {
+            var f = Builders<ConsultationRecord>.Filter;
+            var u = Builders<ConsultationRecord>.Update;
+            var ofConsultation = f.Eq(r => r.ConsultationId, consultationId);
+            var doc = result.SourceDocument;
+            if (doc != null)
+                await _consultationRecords.UpdateManyAsync(
+                    ofConsultation & f.Eq("extracted_data.source_document", BsonNull.Value),
+                    u.Set(r => r.ExtractedData.SourceDocument, new SourceDocumentInfo
+                    {
+                        FacilityName = doc.FacilityName,
+                        FacilityAddress = doc.FacilityAddress,
+                        FacilityPatientId = doc.FacilityPatientId,
+                        DocumentTitle = doc.DocumentTitle,
+                        DocumentDate = doc.DocumentDate,
+                        ReferringDoctor = doc.ReferringDoctor,
+                        ReportingDoctor = doc.ReportingDoctor
+                    }));
+            var info = result.PatientInfo;
+            if (info != null)
+                await _consultationRecords.UpdateManyAsync(
+                    ofConsultation & f.Eq("extracted_data.patient_info", BsonNull.Value),
+                    u.Set(r => r.ExtractedData.PatientInfo, new DocumentPatientInfo
+                    {
+                        Name = info.Name,
+                        Age = info.Age,
+                        Gender = info.Gender,
+                        DateOfVisit = info.DateOfVisit
+                    }));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Could not add document details to consultation {ConsultationId}", consultationId);
+        }
     }
 
     /// <summary>
@@ -99,6 +144,7 @@ public class OcrRefinementController : ControllerBase
             
             await _refinementsCollection.InsertOneAsync(refinement);
             _logger.LogInformation("Saved refinement to history with ID: {RefinementId}", refinement.Id);
+            await FillMissingDocumentDetailsAsync(request.ConsultationId, result);
 
             return Ok(new OcrRefinementResponse
             {

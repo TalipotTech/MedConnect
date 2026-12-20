@@ -81,4 +81,9 @@ public class PatientConsultationItemDto
     public string? DoctorName { get; set; }
     public DateTime CreatedAt { get; set; }
     public string? SummaryTags { get; set; }
+
+    /// <summary>From the document itself: which facility issued it and what it is.</summary>
+    public string? FacilityName { get; set; }
+    public string? DocumentTitle { get; set; }
+    public string? DocumentDate { get; set; }
 }

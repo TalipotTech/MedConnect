@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security.Claims;
 using MedConnect.API.Data;
 using MedConnect.API.DTOs;
+using MedConnect.API.Models;
 using MedConnect.API.Models.MongoDB;
 using Microsoft.EntityFrameworkCore;
 using MongoDB.Driver;
@@ -33,6 +34,7 @@ public class PatientLookupService : IPatientLookupService
     private readonly IMongoCollection<PrescriptionDocument> _prescriptions;
     private readonly IMongoCollection<PrescriptionDocument> _doctorPrescriptions;
     private readonly IPrescriptionVitalsPolicy _vitalsPolicy;
+    private readonly IMongoCollection<ConsultationRecord> _consultationRecords;
 
     public PatientLookupService(MedConnectDbContext context, IMongoDatabase mongoDatabase, IPrescriptionVitalsPolicy vitalsPolicy)
     {
@@ -40,6 +42,35 @@ public class PatientLookupService : IPatientLookupService
         _prescriptions = mongoDatabase.GetCollection<PrescriptionDocument>("prescriptions");
         _doctorPrescriptions = mongoDatabase.GetCollection<PrescriptionDocument>("doctor_prescriptions");
         _vitalsPolicy = vitalsPolicy;
+        _consultationRecords = mongoDatabase.GetCollection<ConsultationRecord>("consultation_records");
+    }
+
+    /// <summary>Adds the facility and document title read from each consultation's pages.</summary>
+    private async Task AddSourceDocumentsAsync(List<PatientConsultationItemDto> items)
+    {
+        if (items.Count == 0) return;
+        try
+        {
+            var ids = items.Select(i => i.Id).ToList();
+            var records = await _consultationRecords
+                .Find(Builders<ConsultationRecord>.Filter.In(r => r.ConsultationId, ids))
+                .Project(r => new { r.ConsultationId, r.ExtractedData.SourceDocument })
+                .ToListAsync();
+            var byId = records.Where(r => r.SourceDocument != null)
+                .GroupBy(r => r.ConsultationId)
+                .ToDictionary(g => g.Key, g => g.First().SourceDocument!);
+            foreach (var item in items)
+            {
+                if (!byId.TryGetValue(item.Id, out var doc)) continue;
+                item.FacilityName = doc.FacilityName;
+                item.DocumentTitle = doc.DocumentTitle;
+                item.DocumentDate = doc.DocumentDate;
+            }
+        }
+        catch
+        {
+            // The list still shows without the document details.
+        }
     }
 
     public async Task<PatientLookupResponse> LookupByPhoneAsync(string phone, ClaimsPrincipal user)
@@ -136,6 +167,7 @@ public class PatientLookupService : IPatientLookupService
                     SummaryTags = c.SummaryTags.Length > 0 ? string.Join(", ", c.SummaryTags) : null
                 })
                 .ToList();
+            await AddSourceDocumentsAsync(response.Consultations);
         }
 
         items = items.OrderByDescending(i => i.Item.ScannedAt).ToList();

@@ -248,7 +248,24 @@ public class ConsultationService : IConsultationService
                 Secondary = ocrData.Diagnosis?.Skip(1).ToList() ?? new List<string>()
             },
             ClinicalNotes = ocrData.ClinicalNotes,
-            FollowUp = null
+            FollowUp = null,
+            PatientInfo = ocrData.PatientInfo == null ? null : new DocumentPatientInfo
+            {
+                Name = ocrData.PatientInfo.Name,
+                Age = ocrData.PatientInfo.Age,
+                Gender = ocrData.PatientInfo.Gender,
+                DateOfVisit = ocrData.PatientInfo.DateOfVisit
+            },
+            SourceDocument = ocrData.SourceDocument == null ? null : new SourceDocumentInfo
+            {
+                FacilityName = ocrData.SourceDocument.FacilityName,
+                FacilityAddress = ocrData.SourceDocument.FacilityAddress,
+                FacilityPatientId = ocrData.SourceDocument.FacilityPatientId,
+                DocumentTitle = ocrData.SourceDocument.DocumentTitle,
+                DocumentDate = ocrData.SourceDocument.DocumentDate,
+                ReferringDoctor = ocrData.SourceDocument.ReferringDoctor,
+                ReportingDoctor = ocrData.SourceDocument.ReportingDoctor
+            }
         };
     }
     
