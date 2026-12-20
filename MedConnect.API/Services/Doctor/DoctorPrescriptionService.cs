@@ -254,6 +254,9 @@ public class DoctorPrescriptionService : IDoctorPrescriptionService
                     refineRequest.Region.Width, refineRequest.Region.Height);
 
                 using var image = Image.Load(fullImageBytes);
+                // Phone photos are often stored sideways with an EXIF rotation tag. The app shows them
+                // upright and sends the region in upright pixels, so turn the pixels upright first.
+                image.Mutate(ctx => ctx.AutoOrient());
 
                 var x = (int)Math.Max(0, Math.Min(refineRequest.Region.X, image.Width));
                 var y = (int)Math.Max(0, Math.Min(refineRequest.Region.Y, image.Height));

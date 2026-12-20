@@ -979,6 +979,9 @@ public class PrescriptionScanService : IPrescriptionScanService
                     refineRequest.Region.Width, refineRequest.Region.Height);
 
                 using var image = Image.Load(fullImageBytes);
+                // Phone photos are often stored sideways with an EXIF rotation tag. The app shows them
+                // upright and sends the region in upright pixels, so turn the pixels upright first.
+                image.Mutate(ctx => ctx.AutoOrient());
                 
                 // Clamp coordinates to image bounds
                 var x = (int)Math.Max(0, Math.Min(refineRequest.Region.X, image.Width));
