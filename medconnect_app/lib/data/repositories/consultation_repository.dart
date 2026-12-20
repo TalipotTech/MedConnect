@@ -1,4 +1,6 @@
 import 'dart:io';
+import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../core/network/api_client.dart';
@@ -88,6 +90,30 @@ class ConsultationRepository {
     } catch (e) {
       rethrow;
     }
+  }
+
+  /// Uploads several page photos as one consultation; the API reads them together.
+  Future<ConsultationDetailResponse> uploadConsultationPages({
+    required int patientId,
+    required List<XFile> pages,
+  }) async {
+    final form = FormData();
+    form.fields.add(MapEntry('patientId', '$patientId'));
+    for (final page in pages) {
+      final file = kIsWeb
+          ? MultipartFile.fromBytes(await page.readAsBytes(), filename: page.name)
+          : await MultipartFile.fromFile(page.path, filename: page.name);
+      form.files.add(MapEntry('images', file));
+    }
+    final response = await _apiClient.post(
+      '${ApiConstants.consultations}/upload',
+      data: form,
+      options: Options(
+        receiveTimeout: ApiConstants.fileUploadTimeout,
+        sendTimeout: ApiConstants.fileUploadTimeout,
+      ),
+    );
+    return ConsultationDetailResponse.fromJson(response.data);
   }
 
   Future<ConsultationDetailResponse> getConsultationDetails(int consultationId) async {

@@ -13,6 +13,10 @@ import '../widgets/breadcrumbs.dart';
 import '../../data/repositories/diagnosis_repository.dart';
 import '../../data/models/diagnosis_models.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../data/models/patient_lookup_models.dart';
+import '../../data/models/patient_model.dart';
+import '../../data/repositories/patient_repository.dart';
+import 'doctor/patient_lookup_screen.dart' show CreatePatientArgs, isPlaceholderName;
 
 class ConsultationDetailScreen extends StatefulWidget {
   final int consultationId;
@@ -56,8 +60,15 @@ class _ConsultationDetailScreenState extends State<ConsultationDetailScreen> {
   Offset? _selectionStart;
   Offset? _selectionEnd;
   bool _isExtractingRegion = false;
-  Size? _displayedImageSize; // Rendered size in the widget
   Size? _originalImageSize;  // Actual image size from file
+
+  // Pages of the consultation (several photos can be read as one consultation)
+  int _pageIndex = 0;
+  Size? _pageImageSize; // upright pixel size of the page shown, as decoded for display
+  String? _watchedPageUrl;
+
+  // The patient's registered details (filled in here when the scan doesn't have them)
+  PatientModel? _patient;
   List<Map<String, dynamic>> _regionExtractionHistory = [];
   bool _regionHistoryExpanded = false;
   Map<String, dynamic>? _selectedRegionExtraction;
@@ -105,10 +116,169 @@ class _ConsultationDetailScreenState extends State<ConsultationDetailScreen> {
           _isLoadingConsultation = false;
         });
         _loadExtractedData();
+        _loadPatient();
       }
     } catch (e) {
       setState(() => _isLoadingConsultation = false);
     }
+  }
+
+  List<String> get _pages {
+    final list = (_consultation?['pageImageUrls'] as List?)?.whereType<String>().toList() ?? const <String>[];
+    return list.isNotEmpty ? list : [_consultation!['originalImageUrl'] as String];
+  }
+
+  String get _currentPageUrl {
+    final pages = _pages;
+    return pages[_pageIndex.clamp(0, pages.length - 1)];
+  }
+
+  void _showPage(int index) {
+    if (index == _pageIndex) return;
+    setState(() {
+      _pageIndex = index;
+      _pageImageSize = null;
+      _selectionStart = null;
+      _selectionEnd = null;
+      _regionConfirmed = false;
+      _transformationController.value = Matrix4.identity();
+    });
+  }
+
+  void _watchPageSize(String url) {
+    if (_watchedPageUrl == url) return;
+    _watchedPageUrl = url;
+    NetworkImage(url).resolve(const ImageConfiguration()).addListener(
+      ImageStreamListener((info, _) {
+        if (_watchedPageUrl == url) {
+          _pageImageSize = Size(info.image.width.toDouble(), info.image.height.toDouble());
+        }
+      }),
+    );
+  }
+
+  /// The drawn box (in the image widget's own coordinates) in upright image pixels, allowing for
+  /// the BoxFit.contain letterbox. Null when the sizes aren't known yet.
+  Rect? _selectionInImagePixels() {
+    final image = _pageImageSize;
+    final box = (_imageKey.currentContext?.findRenderObject() as RenderBox?)?.size;
+    if (image == null || box == null || box.isEmpty || _selectionStart == null || _selectionEnd == null) {
+      return null;
+    }
+    final fitted = applyBoxFit(BoxFit.contain, image, box);
+    final shown = Alignment.center.inscribe(fitted.destination, Offset.zero & box);
+    final drawn = Rect.fromPoints(_selectionStart!, _selectionEnd!).intersect(shown);
+    if (drawn.isEmpty) return null;
+    final scale = image.width / shown.width;
+    return Rect.fromLTWH(
+      (drawn.left - shown.left) * scale,
+      (drawn.top - shown.top) * scale,
+      drawn.width * scale,
+      drawn.height * scale,
+    );
+  }
+
+  Future<void> _loadPatient() async {
+    final id = (_consultation?['patientId'] as num?)?.toInt();
+    if (id == null) return;
+    try {
+      final patient = await PatientRepository().getPatientById(id);
+      if (mounted) setState(() => _patient = patient);
+    } catch (_) {
+      // The card then offers to add the details; nothing else depends on it.
+    }
+  }
+
+  bool get _patientDetailsMissing {
+    final p = _patient;
+    if (p == null) return false;
+    return isPlaceholderName(p.fullName) || (p.age == null && p.dateOfBirth == null) || (p.gender?.isEmpty ?? true);
+  }
+
+  Future<void> _editPatientDetails() async {
+    final p = _patient;
+    if (p == null) return;
+    final info = _extractedData?['patient_info'];
+    PatientSuggestion? suggestion;
+    if (info is Map) {
+      final name = info['name']?.toString();
+      final gender = info['gender']?.toString();
+      suggestion = PatientSuggestion(
+        fullName: isPlaceholderName(name) ? null : name,
+        gender: (gender == null || gender.isEmpty) ? null : gender,
+        age: int.tryParse(info['age']?.toString() ?? ''),
+        source: 'consultation scan',
+      );
+    }
+    final updated = await context.push<PatientModel>(
+      '/patient/create',
+      extra: CreatePatientArgs(phone: p.phone, suggestion: suggestion, existing: p),
+    );
+    if (updated != null && mounted) setState(() => _patient = updated);
+  }
+
+  Widget _buildPatientDetailsCard() {
+    final p = _patient;
+    if (p == null) return const SizedBox.shrink();
+    final missing = _patientDetailsMissing;
+    final ageText = p.age != null ? '${p.age} years' : (p.dateOfBirth ?? '—');
+    return Card(
+      color: missing ? Colors.orange[50] : null,
+      margin: const EdgeInsets.only(bottom: 12),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.badge, color: missing ? Colors.orange[800] : Colors.blue),
+                const SizedBox(width: 8),
+                const Expanded(
+                  child: Text('Patient details', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                ),
+                TextButton.icon(
+                  onPressed: _editPatientDetails,
+                  icon: Icon(missing ? Icons.edit_note : Icons.edit, size: 18),
+                  label: Text(missing ? 'Add details' : 'Edit'),
+                ),
+              ],
+            ),
+            if (missing)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Text(
+                  "Some of the patient's details aren't recorded and weren't on the page. Add them so the record is complete.",
+                  style: TextStyle(fontSize: 13, color: Colors.orange[900]),
+                ),
+              ),
+            Text('Name: ${isPlaceholderName(p.fullName) ? '—' : p.fullName}'),
+            Text('Age: $ageText'),
+            Text('Gender: ${(p.gender?.isEmpty ?? true) ? '—' : p.gender}'),
+            Text('Phone: ${p.phone}'),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPageChips() {
+    final pages = _pages;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 4,
+        children: [
+          for (var i = 0; i < pages.length; i++)
+            ChoiceChip(
+              label: Text('Page ${i + 1}'),
+              selected: i == _pageIndex,
+              onSelected: _isExtractingRegion ? null : (_) => _showPage(i),
+            ),
+        ],
+      ),
+    );
   }
 
   Future<void> _loadExtractedData() async {
@@ -216,7 +386,8 @@ class _ConsultationDetailScreenState extends State<ConsultationDetailScreen> {
       );
     }
 
-    final imageUrl = _consultation!['originalImageUrl'] as String;
+    final imageUrl = _currentPageUrl;
+    _watchPageSize(_getProxyImageUrl(imageUrl));
     
     return AppLayout(
       breadcrumbs: [
@@ -236,12 +407,16 @@ class _ConsultationDetailScreenState extends State<ConsultationDetailScreen> {
         ),
       ],
       child: ListView(
+        // While an area is being selected, the drag draws the box instead of scrolling the page.
+        physics: _isSelectingRegion ? const NeverScrollableScrollPhysics() : null,
         padding: const EdgeInsets.all(16),
         children: [
+          _buildPatientDetailsCard(),
           Card(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                if (_pages.length > 1) _buildPageChips(),
                 Stack(
                   children: [
                     Container(
@@ -281,20 +456,6 @@ class _ConsultationDetailScreenState extends State<ConsultationDetailScreen> {
                                 key: _imageKey,
                                 _getProxyImageUrl(imageUrl),
                                 fit: BoxFit.contain,
-                                frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
-                                  if (frame != null) {
-                                    // Image is loaded, capture its rendered size
-                                    WidgetsBinding.instance.addPostFrameCallback((_) {
-                                      final renderBox = _imageKey.currentContext?.findRenderObject() as RenderBox?;
-                                      if (renderBox != null) {
-                                        setState(() {
-                                          _displayedImageSize = renderBox.size;
-                                        });
-                                      }
-                                    });
-                                  }
-                                  return child;
-                                },
                                 loadingBuilder: (context, child, loadingProgress) {
                                   if (loadingProgress == null) return child;
                                   return Center(
@@ -469,7 +630,7 @@ class _ConsultationDetailScreenState extends State<ConsultationDetailScreen> {
                                     await _extractSelectedRegion();
                                   },
                                   icon: const Icon(Icons.auto_awesome),
-                                  label: const Text('Extract with Vertex AI'),
+                                  label: const Text('Scan selected area'),
                                   style: ElevatedButton.styleFrom(
                                     backgroundColor: Colors.purple,
                                     foregroundColor: Colors.white,
@@ -1386,10 +1547,10 @@ class _ConsultationDetailScreenState extends State<ConsultationDetailScreen> {
     if (_tokenUsage != null) {
       setState(() {
         _processingLogs = [
-          '✅ Image uploaded to Google Cloud Storage',
+          '✅ Image uploaded',
                     '✅ Processed medical document',
           '✅ Extracted ${_tokenUsage!['totalTokens']} tokens',
-          '✅ Saved to MongoDB',
+          '✅ Saved',
           '✅ Processing completed in ${(_consultation!['confidenceScore'] ?? 0) > 0.8 ? 'high' : 'medium'} confidence',
         ];
       });
@@ -1402,10 +1563,10 @@ class _ConsultationDetailScreenState extends State<ConsultationDetailScreen> {
         setState(() {
           _tokenUsage = Map<String, dynamic>.from(response.data as Map);
           _processingLogs = [
-            '✅ Image uploaded to Google Cloud Storage',
+            '✅ Image uploaded',
                         '✅ Processed medical document',
             '✅ Extracted ${_tokenUsage!['totalTokens']} tokens',
-            '✅ Saved to MongoDB',
+            '✅ Saved',
             '✅ Processing completed in ${(_consultation!['confidenceScore'] ?? 0) > 0.8 ? 'high' : 'medium'} confidence',
           ];
         });
@@ -1779,6 +1940,7 @@ class _ConsultationDetailScreenState extends State<ConsultationDetailScreen> {
       final response = await _apiClient.post('/ocrrefinement/refine', data: {
         'consultationId': widget.consultationId,
         'imageUrl': _consultation!['originalImageUrl'],
+        'imageUrls': _pages,
       });
       
       if (response.statusCode == 200) {
@@ -1896,50 +2058,32 @@ class _ConsultationDetailScreenState extends State<ConsultationDetailScreen> {
     setState(() => _isExtractingRegion = true);
 
     try {
-      // Get screen coordinates (relative to Listener widget)
-      final screenLeft = _selectionStart!.dx < _selectionEnd!.dx ? _selectionStart!.dx : _selectionEnd!.dx;
-      final screenTop = _selectionStart!.dy < _selectionEnd!.dy ? _selectionStart!.dy : _selectionEnd!.dy;
-      final screenWidth = (_selectionStart!.dx - _selectionEnd!.dx).abs();
-      final screenHeight = (_selectionStart!.dy - _selectionEnd!.dy).abs();
-
-      // The coordinates are from the displayed image, need to scale to original size
-      // Get original image dimensions from consultation metadata
-      final imageUrl = _consultation!['originalImageUrl'] as String;
-      
-      _processingLogs.add('📱 Displayed selection: (${screenLeft.toInt()}, ${screenTop.toInt()}) ${screenWidth.toInt()}x${screenHeight.toInt()}');
-      
-      if (_displayedImageSize != null) {
-        _processingLogs.add('📐 Displayed image size: ${_displayedImageSize!.width.toInt()}x${_displayedImageSize!.height.toInt()}');
-        
-        // For now, estimate original size as roughly 3x the displayed size (will be corrected by API)
-        // The API logs showed original is 1140x1491, displayed is probably ~380x500
-        // We'll let the API handle the actual dimensions, just pass the selection as-is
-        // and add a note that these are widget coordinates
+      final region = _selectionInImagePixels();
+      if (region == null || region.width < 4 || region.height < 4) {
+        setState(() => _isExtractingRegion = false);
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('Draw the box over the part of the page you want scanned, then try again.'),
+          ));
+        }
+        return;
       }
-      
-      // Send the coordinates as-is - they're relative to the displayed image
-      // The API will need to handle the scaling based on actual image dimensions
-      final imageLeft = screenLeft;
-      final imageTop = screenTop;
-      final imageWidth = screenWidth;
-      final imageHeight = screenHeight;
-
-      _processingLogs.add('📤 Sending coordinates: (${imageLeft.toInt()}, ${imageTop.toInt()}) ${imageWidth.toInt()}x${imageHeight.toInt()}');
-      _processingLogs.add('⚠️  Note: These are widget coordinates, API must scale to original image size');
+      _processingLogs.add('📤 Scanning selected area: ${region.width.toInt()}×${region.height.toInt()} px on page ${_pageIndex + 1}');
 
       final response = await _apiClient.post('/ocrrefinement/extract-region', data: {
         'consultationId': widget.consultationId,
-        'imageUrl': _consultation!['originalImageUrl'],
+        'imageUrl': _currentPageUrl,
+        'regionInImagePixels': true,
         'region': {
-          'x': imageLeft.toInt(),
-          'y': imageTop.toInt(),
-          'width': imageWidth.toInt(),
-          'height': imageHeight.toInt(),
+          'x': region.left.round(),
+          'y': region.top.round(),
+          'width': region.width.round(),
+          'height': region.height.round(),
         },
       });
 
       if (response.statusCode == 200) {
-        _processingLogs.add('✅ Region extracted successfully with Vertex AI');
+        _processingLogs.add('✅ Selected area scanned');
         _processingLogs.add('💾 Saved to database (ID: ${response.data['extractionId']})');
         
         // Reload history from backend
@@ -1967,7 +2111,7 @@ class _ConsultationDetailScreenState extends State<ConsultationDetailScreen> {
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text('Region extracted with Vertex AI!', style: TextStyle(fontWeight: FontWeight.bold)),
+                        const Text('Selected area scanned!', style: TextStyle(fontWeight: FontWeight.bold)),
                         Text('Size: ${response.data['region']['width']}x${response.data['region']['height']} | Position: (${response.data['region']['x']}, ${response.data['region']['y']})'),
                         Text('Processing time: ${response.data['processingTimeMs']}ms'),
                       ],
