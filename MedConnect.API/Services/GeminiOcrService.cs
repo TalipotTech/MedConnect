@@ -273,6 +273,7 @@ public class GeminiOcrService : IGeminiOcrService
             1. ACCURACY OVER COMPLETENESS - If text is illegible, return null. Never guess.
             2. CLEAN DATA - Extract numbers without suffixes:
                - Age: "28" not "28yn" or "28 years" 
+                 (under one year, keep the unit: "9 days", "4 months")
                - Vitals: "120/80" not "120/80 mmHg"
                - Remove units from numeric values in vitals
             3. CONTEXT AWARENESS - Distinguish Patient Name from Doctor Name by position.

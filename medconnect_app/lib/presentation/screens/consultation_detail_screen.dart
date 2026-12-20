@@ -281,7 +281,9 @@ class _ConsultationDetailScreenState extends State<ConsultationDetailScreen> {
     final info = _mapOf('patient_info') ?? const <String, dynamic>{};
     final nameOnDoc = _clean(info['name']);
     final ageSex = [
-      if (_clean(info['age']).isNotEmpty) '${_clean(info['age'])} years',
+      // A bare number is years; an infant's age keeps its unit ("9 days").
+      if (_clean(info['age']).isNotEmpty)
+        int.tryParse(_clean(info['age'])) != null ? '${_clean(info['age'])} years' : _clean(info['age']),
       if (_clean(info['gender']).isNotEmpty) _clean(info['gender']),
     ].join(' · ');
     final rows = <MapEntry<String, String>>[
