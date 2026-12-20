@@ -586,11 +586,14 @@ class _ConsultationDetailScreenState extends State<ConsultationDetailScreen> {
                     if (_isSelectingRegion && _selectionStart != null && _selectionEnd != null && !_isExtractingRegion)
                       Positioned(
                         bottom: 16,
-                        left: 0,
-                        right: 0,
+                        left: 8,
+                        right: 8,
                         child: Center(
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
+                          // Wrap, so the two buttons stack instead of running off a narrow screen.
+                          child: Wrap(
+                            alignment: WrapAlignment.center,
+                            spacing: 8,
+                            runSpacing: 8,
                             children: [
                               if (!_regionConfirmed) ...[
                                 ElevatedButton.icon(
@@ -604,10 +607,9 @@ class _ConsultationDetailScreenState extends State<ConsultationDetailScreen> {
                                   style: ElevatedButton.styleFrom(
                                     backgroundColor: Colors.green,
                                     foregroundColor: Colors.white,
-                                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                                   ),
                                 ),
-                                const SizedBox(width: 8),
                                 ElevatedButton.icon(
                                   onPressed: () {
                                     setState(() {
@@ -621,7 +623,7 @@ class _ConsultationDetailScreenState extends State<ConsultationDetailScreen> {
                                   style: ElevatedButton.styleFrom(
                                     backgroundColor: Colors.red,
                                     foregroundColor: Colors.white,
-                                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                                   ),
                                 ),
                               ] else ...[
@@ -634,10 +636,9 @@ class _ConsultationDetailScreenState extends State<ConsultationDetailScreen> {
                                   style: ElevatedButton.styleFrom(
                                     backgroundColor: Colors.purple,
                                     foregroundColor: Colors.white,
-                                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                                   ),
                                 ),
-                                const SizedBox(width: 8),
                                 ElevatedButton.icon(
                                   onPressed: () {
                                     setState(() {
@@ -651,7 +652,7 @@ class _ConsultationDetailScreenState extends State<ConsultationDetailScreen> {
                                   style: ElevatedButton.styleFrom(
                                     backgroundColor: Colors.orange,
                                     foregroundColor: Colors.white,
-                                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                                   ),
                                 ),
                               ],
@@ -924,7 +925,7 @@ class _ConsultationDetailScreenState extends State<ConsultationDetailScreen> {
             (_extractedData!['symptoms'] as List).first != null)
           _buildListSection(
             'Symptoms',
-            (_extractedData!['symptoms'] as List).where((s) => s != null).map((s) => s.toString()).toList(),
+            _readableList(_extractedData!['symptoms']),
             Icons.sick,
             Colors.purple,
           ),
@@ -1125,8 +1126,47 @@ class _ConsultationDetailScreenState extends State<ConsultationDetailScreen> {
     );
   }
 
+  /// The reader returns either plain strings or small objects ({value, unit},
+  /// {systolic, diastolic}, {name, duration, severity}); show either as plain text.
+  String _readable(dynamic v) {
+    if (v == null) return '';
+    if (v is List) return v.map(_readable).where((t) => t.isNotEmpty).join(', ');
+    if (v is Map) {
+      String part(String key) {
+        final x = v[key];
+        return (x == null || '$x'.trim().isEmpty || '$x' == 'null') ? '' : '$x'.trim();
+      }
+      if (part('systolic').isNotEmpty || part('diastolic').isNotEmpty) {
+        final unit = part('unit');
+        return '${part('systolic')}/${part('diastolic')}${unit.isEmpty ? '' : ' $unit'}';
+      }
+      if (v.containsKey('value')) {
+        final value = part('value');
+        if (value.isEmpty) return '';
+        var unit = part('unit');
+        if (unit == 'F' || unit == 'C') unit = '°$unit';
+        return unit.isEmpty ? value : (unit.startsWith('°') ? '$value$unit' : '$value $unit');
+      }
+      if (v.containsKey('name')) {
+        final name = part('name');
+        if (name.isEmpty) return '';
+        final extras = [
+          if (part('duration').isNotEmpty) 'for ${part('duration')}',
+          if (part('severity').isNotEmpty) part('severity'),
+        ];
+        return extras.isEmpty ? name : '$name (${extras.join(', ')})';
+      }
+      return v.values.map(_readable).where((t) => t.isNotEmpty).join(', ');
+    }
+    final text = v.toString().trim();
+    return text == 'null' ? '' : text;
+  }
+
+  List<String> _readableList(dynamic list) =>
+      (list as List).map(_readable).where((t) => t.isNotEmpty).toList();
+
   Widget _buildVitalSignsSection(Map<String, dynamic> vitals) {
-    final hasData = vitals.values.any((v) => v != null);
+    final hasData = vitals.values.any((v) => _readable(v).isNotEmpty);
     if (!hasData) return const SizedBox.shrink();
 
     return Container(
@@ -1159,17 +1199,17 @@ class _ConsultationDetailScreenState extends State<ConsultationDetailScreen> {
             spacing: 16,
             runSpacing: 8,
             children: [
-              if (vitals['blood_pressure'] != null)
+              if (_readable(vitals['blood_pressure']).isNotEmpty)
                 _buildVitalChip('BP', vitals['blood_pressure'], Icons.speed),
-              if (vitals['temperature'] != null)
+              if (_readable(vitals['temperature']).isNotEmpty)
                 _buildVitalChip('Temp', vitals['temperature'], Icons.thermostat),
-              if (vitals['pulse'] != null)
+              if (_readable(vitals['pulse']).isNotEmpty)
                 _buildVitalChip('Pulse', vitals['pulse'], Icons.favorite),
-              if (vitals['spo2'] != null)
+              if (_readable(vitals['spo2']).isNotEmpty)
                 _buildVitalChip('SpO2', vitals['spo2'], Icons.air),
-              if (vitals['weight'] != null)
+              if (_readable(vitals['weight']).isNotEmpty)
                 _buildVitalChip('Weight', vitals['weight'], Icons.monitor_weight),
-              if (vitals['height'] != null)
+              if (_readable(vitals['height']).isNotEmpty)
                 _buildVitalChip('Height', vitals['height'], Icons.height),
             ],
           ),
@@ -1200,7 +1240,7 @@ class _ConsultationDetailScreenState extends State<ConsultationDetailScreen> {
             ),
           ),
           Text(
-            value.toString(),
+            _readable(value),
             style: const TextStyle(fontSize: 12),
           ),
         ],
@@ -1453,7 +1493,7 @@ class _ConsultationDetailScreenState extends State<ConsultationDetailScreen> {
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              'Automatically refine with Pro model if confidence < ${(_confidenceThreshold * 100).toStringAsFixed(0)}%',
+                              'Automatically refine with advanced scanning if confidence < ${(_confidenceThreshold * 100).toStringAsFixed(0)}%',
                               style: const TextStyle(fontSize: 12, color: Colors.grey),
                             ),
                           ],
@@ -1466,7 +1506,7 @@ class _ConsultationDetailScreenState extends State<ConsultationDetailScreen> {
                           if (value) {
                             ScaffoldMessenger.of(context).showSnackBar(
                               const SnackBar(
-                                content: Text('🤖 Auto-refinement enabled - Will use Pro model for low confidence results'),
+                                content: Text('Auto-refinement on: low-confidence results will be refined with advanced scanning'),
                                 duration: Duration(seconds: 2),
                               ),
                             );
@@ -1505,7 +1545,7 @@ class _ConsultationDetailScreenState extends State<ConsultationDetailScreen> {
                 ),
                 const SizedBox(height: 8),
                 const Text(
-                  'Note: Using Pro model will incur higher costs (~4x)',
+                  'Note: Advanced scanning costs more (about 4x)',
                   style: TextStyle(fontSize: 12, color: Colors.orange, fontStyle: FontStyle.italic),
                 ),
               ],
@@ -2018,7 +2058,7 @@ class _ConsultationDetailScreenState extends State<ConsultationDetailScreen> {
         if (data['symptoms'] != null && data['symptoms'] is List && (data['symptoms'] as List).isNotEmpty)
           _buildListSection(
             'Symptoms',
-            List<String>.from(data['symptoms']),
+            _readableList(data['symptoms']),
             Icons.sick,
             Colors.purple,
           ),
